@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/profile/profile.dart';
 import '../../core/render/pulse_renderer.dart';
+import '../../core/tunes/builtin_tunes.dart';
 import '../output/arm_controller.dart';
 import '../output/volume_guard.dart';
 import 'player_controller.dart';
@@ -195,6 +196,18 @@ class _SongCard extends StatelessWidget {
                   onPressed: playing || busy ? null : player.openPicked,
                   icon: const Icon(Icons.folder_open),
                   label: const Text('Open'),
+                ),
+                // Interim until the Library screen (M2b).
+                PopupMenuButton<BuiltInTune>(
+                  key: const Key('tunes'),
+                  tooltip: 'Built-in tunes',
+                  enabled: !playing && !busy,
+                  icon: const Icon(Icons.library_music),
+                  onSelected: (t) => player.load(t.fileName, t.bytes),
+                  itemBuilder: (_) => [
+                    for (final t in builtInTunes)
+                      PopupMenuItem(value: t, child: Text(t.title)),
+                  ],
                 ),
               ],
             ),
