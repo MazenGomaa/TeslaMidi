@@ -1,66 +1,107 @@
 # App design and layout
 
-**DRAFT (2026-10-14), not approved.** Written before the `/frontend-design` skill was available; it will be replaced by the plan made with that skill. Do not build UI from this draft.
+Planned with the `frontend-design` skill (`.claude/skills/frontend-design/`), 2026-10-14. **Status: proposed, waiting for the user's approval.** The Flutter UI is built from this file; change this file first.
 
-## 1. Look: "bench instrument"
-A dark, calm instrument panel that you can read from a metre away in a dim workshop. Colour is reserved for state: what is armed, what is dropped, what will stop. Everything else is neutral.
+## 1. Brief
+- **Subject:** a controller for a musical Tesla coil. It turns MIDI into interrupter pulses that switch kilowatts at high voltage.
+- **Audience:** coil builders (first user: the owner of a KB0032 DRSSTC). They are technical, own a scope, and stand a metre or two from the phone in a workshop, sometimes in the dark while the coil plays.
+- **Primary job:** play music safely. Arm on purpose, stop instantly, and see exactly what is being sent and what the limits are doing.
+- **Vernacular to draw from:** bench instruments (the owner's UNI-T scope: yellow channel 1, cyan channel 2 on a dark graticule), front panels with printed legends, guarded toggle switches on high-voltage gear, interrupter knobs, safety orange.
 
-- **Ground** `#0E1014`, **surface** `#171A20`, **raised** `#20242C`, **line** `#2C313B`.
-- **Text** `#ECEEF2`, **muted** `#A3ABB8` (≥ 7:1 on surface).
-- **Accent (plasma)** `#9D8CFF`: selection, play-head, active controls.
-- **Armed** amber `#F5A524` with near-black text `#1A1300`. Shown only when output can reach the coil.
-- **Stop** red `#D13438` with white text (4.6:1). Used only for Stop and for "dropped by limit".
-- **Warning** banner: `#33270C` ground, `#F5C46B` text and icon.
-- **Channel colours** (piano roll): violet `#9D8CFF`, cyan `#4FC3F7`, amber `#F2B84B`, green `#6FD39A`, pink `#F07FB4`, then repeat. Muted/unallocated notes: the same colour at 30 % opacity with an outline only.
-- **Type:** IBM Plex Sans (UI) and IBM Plex Mono (every number: time, Hz, BPS, counters, so digits do not jump). Both OFL, **bundled in the app** (no network). Sizes: 12 / 14 / 16 / 20 / 28; counters 20 mono; BPS meter 40 mono.
-- **Shape:** 12 px radius cards, 999 px chips, 1 px lines; 8 px spacing grid; touch targets ≥ 48 px.
-- **Theme:** dark only at first (workshop use). A light theme can follow; all colours are tokens.
+## 2. First pass (rejected), and why
+The first draft was a dark UI everywhere with one violet accent, monospace numbers, and meta lines joined by middle dots. Reviewed against the skill's list of generic defaults, it matches two of them: near-black ground with one bright accent, and template chrome (mono data labels, "A · B · C" strings). It could belong to any audio app. Revised below:
+- The **only dark area is the display**, like the scope's screen. The rest is a light instrument-grey front panel, so the phone reads like the gear on the bench.
+- **Signal colours come from the owner's scope:** channel-1 yellow for what is sent, channel-2 cyan for the play-head and the second voice. What the app shows matches what the scope shows.
+- **Monospace dropped.** Numbers use tabular figures of the UI face, so they do not jump.
+- **No middle-dot strings and no all-caps labels.** Legends are sentence case, like a modern front panel.
 
-## 2. Global layout
+## 3. Tokens
+**Colour** (each has one job):
+| Name | Hex | Job |
+|---|---|---|
+| Panel | `#D6D9DC` | the app's ground: a cool instrument grey, not cream |
+| Legend | `#23282C` | text and icons on the panel (10.5:1 on Panel) |
+| Display | `#11161A` | the note view / scope area only |
+| Trace yellow | `#F2D43D` | sent notes and pulses (scope channel 1; 12.4:1 on Display) |
+| Trace cyan | `#45CFE0` | play-head, second voice, and readouts on the display (scope channel 2; 9.8:1 on Display) |
+| Hazard orange | `#F76707` | **armed**: output can reach the coil (Legend text on it: 4.9:1) |
+| Stop red | `#C92A2A` | Stop button and "dropped by limit" only (white text: 5.5:1) |
+
+Supporting: graticule lines `#2A3238` on Display (deliberately faint, never carries information); faded notes = their trace colour at 35 % with a 1 px outline; panel dividers `#B9BEC2`. Colour means state; nothing is coloured for decoration.
+
+**Type:** one family, **Barlow** (OFL, bundled in the app, no network). Its DIN-like industrial lettering fits panel legends.
+- Barlow Semi Condensed 500 for legends and labels (13/16 px), Barlow 400/600 for body and values, Barlow 700 for the two words that matter: Arm and Stop.
+- Scale (ratio 1.25): 13 · 16 · 20 · 25 · 31 · 39. The BPS readout is 39 with tabular figures; time and counters 20 with tabular figures.
+- Sentence case everywhere. No eyebrows above headings.
+
+**Shape:** controls 8 px radius; the display 4 px (a screen, not a card); the Arm cover and Stop are physical-looking and larger (16 px). No drop shadows except under the Arm cover when lifted. 8 px spacing grid; touch targets ≥ 48 px, primary ones 64–72 px for use at arm's length.
+
+## 4. Layout
+Left-aligned legends, right-aligned numbers. Every screen has the same skeleton:
 ```
-┌─────────────────────────────┐
-│ Top bar: screen title · ⋮   │
-│                             │
-│   screen content (scrolls)  │
-│                             │
-├─────────────────────────────┤
-│ SAFETY BAR (every screen)   │  ← Arm switch + state text · STOP
-├─────────────────────────────┤
-│ Player Library Live Profiles More │  ← bottom navigation
-└─────────────────────────────┘
+┌──────────────────────────────┐
+│ Screen title             ⋮   │  panel
+│                              │
+│  content                     │
+│                              │
+├──────────────────────────────┤
+│ ┌─────────────┐ ┌──────────┐ │  SAFETY RAIL (every screen)
+│ │▲ Arm        │ │   Stop   │ │  guarded Arm switch · big Stop
+│ └─────────────┘ └──────────┘ │
+├──────────────────────────────┤
+│ Player  Library  Live  Profiles  More │  navigation
+└──────────────────────────────┘
 ```
-- **Safety bar** sits above the bottom navigation on **every** screen (rule: Stop and Arm visible wherever output is possible; it costs little to show it everywhere). Left: Arm switch with the state in words ("Disarmed: Stopped." / "ARMED"). Right: a 72 px tall red **STOP** button, always enabled. When armed, the whole bar turns amber.
-- **Bottom navigation:** Player · Library · Live · Profiles · More.
-- **Warnings** appear as one banner at the top of the content (volume too high, polarity hint, clamped profile), never as dialogs, except the one-time > 800 BPS warning, which is an inline notice on the profile editor.
 
-## 3. Screens
-1. **Player** (start screen)
-   - Song title + file name; profile chip (tap → picker) and polarity chip ("Inverted").
-   - **Note view:** piano roll, time left→right, pitch bottom→top, play-head fixed at 25 % from the left, the roll scrolls under it. Notes coloured by channel; notes that get a voice are solid, the rest faded with an outline. Pinch to zoom time.
-   - **Current note** readout above the roll: note name(s) and the frequency actually played, e.g. "G4 · 392.0 Hz" (two voices: two readouts).
-   - **BPS strip** under the roll, same time axis: bars per 50 ms, dashed limit line, dropped-pulse regions in red.
-   - **Seek slider** with elapsed / total time (mono).
-   - **Transport:** rewind to start · −10 s · Play/Pause (large, 64 px) · +10 s · Repeat (off / song / A–B).
-   - **Meter row:** live BPS (big number) with a bar against the limit; counters Sent · Dropped by gap · Dropped by limit.
-   - Volume warning banner when the phone volume is above the warning level.
-2. **Song settings** (from the Player's ⋮, per song, saved by file hash)
-   - Channels: one row per channel with colour dot, program/track name, note count, range, Mute and Solo toggles; channel 10 muted by default.
-   - Transpose (−36…+36, stepper), Tempo (50–200 %, slider), Loop A–B (set from current position), Pitch bend on/off, Velocity (Ignore / Density), Note range override shown read-only from the profile.
-3. **Library**
-   - Open file (system picker) as the main button; Recent files (name, length, last profile); Built-in tunes (scale, melody with bass, chord progression); device-test files.
-4. **Live** (M3)
-   - Input device picker (USB / Bluetooth MIDI), on-screen keyboard (2 octaves, scrollable), sustain toggle, latency note for Bluetooth, the same meter row as the Player.
-5. **Profiles**
-   - Sections Built-in (lock icon, "Duplicate") and Yours; each row: name, voices, Max BPS, range; the active one marked. **Add profile** (starts from Bring-up), Import, Export.
-6. **Profile editor**
-   - Groups: Music (voices, priority, range + fold/drop), Safety (Max BPS, burst allowance, minimum gap; each shows its hard range under the field), Pulse (output level). Errors inline under the field (gap < pulse + 50 µs blocks Save). Informational thinning note; one-time notice above 800 BPS. Save / Cancel at the bottom.
-7. **More**
-   - Output: polarity (Normal / Inverted, with the "pulse must go up first" hint), volume warning level (slider in % of the phone's maximum, e.g. 73 % ≈ 110/150), sample rate (read-only: native).
-   - Help (coil background, safety text, Bluetooth tips, first-run advice), Export WAV (M4), About (version; 7 taps → developer options, M4).
+**Player** (start screen):
+```
+┌──────────────────────────────┐
+│ Eine kleine Nachtmusik    ⋮  │
+│ KB0032 DRSSTC ▾   Inverted ▾ │  profile + polarity selectors
+│ ┌──────────────────────────┐ │
+│ │ G4 392.0 Hz        ▲ BPS │ │  display: readouts like scope
+│ │ ┊··········┊·········    │ │  graticule; piano roll scrolls
+│ │ ┊ ▬▬  ▬▬▬ ┊   ▬▬         │ │  under a fixed cyan play-head
+│ │ ┊   ▬▬    ┊ ▬     ▬▬▬    │ │  at 25 % width
+│ │ ┊▁▂▅▇▅▂▁▂▅┊▇▅▂  limit--- │ │  BPS strip: yellow bars, red
+│ └──────────────────────────┘ │  where pulses were dropped
+│ 1:24 ━━━━━━━●──────── 4:10   │  seek
+│  ⏮   −10   ( ▶ )   +10   ⟳   │  transport, Play 64 px
+│ 392 BPS   of 400             │  live meter (tabular)
+│ Sent 1 204   Gap 0   Limit 12│  counters
+├──────────────────────────────┤
+│ safety rail                  │
+```
+- The display is the one place with motion: the roll scrolls with playback, and nothing else animates.
+- The current note readout (top left of the display) shows the note name and the frequency actually played after transpose/fold; two voices give two lines, yellow and cyan.
+- Warnings (volume above the warning level, stopped-by-event reasons, file errors) appear as one panel-coloured banner with a hazard-orange left icon above the profile row. They say what happened and what to do: "Phone volume is above 73 %. Lower it to avoid extra bursts."
 
-## 4. States to design for
-- Disarmed (default): safety bar neutral, Play disabled with "Arm to play" under it.
-- Armed, idle: amber bar. Armed + playing: amber bar, Play shows Pause, meter live.
-- Stopped by an event: banner with the reason ("Stopped: the audio output device changed.") and the Arm switch back off.
-- No file: Player shows an empty state with Open file and Built-in tunes.
-- Errors (bad MIDI file): banner with the parser's message.
+**Other screens** (same skeleton):
+- **Song settings** (Player ⋮): channel rows (trace-coloured swatch, track/instrument name, note count, range, Mute and Solo switches; channel 10 muted by default), then Transpose (stepper), Tempo (slider 50–200 %), Loop A–B (set from the play-head), Pitch bend, Velocity (Ignore / Density). Saved per song.
+- **Library:** "Open a MIDI file" as the main button; recent files (name, length, last profile); built-in tunes; device-test files.
+- **Live (M3):** input device picker, 2-octave scrollable keyboard drawn like keys on a panel, Sustain, the same display and meter as the Player, and a note that Bluetooth adds delay.
+- **Profiles:** two groups, Built-in (read-only, "Duplicate") and Yours ("Edit", "Delete"); each row shows voices, Max BPS and note range in plain words ("1 voice, 400 BPS, 65–392 Hz"). "Add profile", "Import", "Export".
+- **Profile editor:** fields grouped as Music, Safety, Pulse. Each safety field shows its hard range under it. Errors sit under their field and block Save ("Minimum gap must be at least 0.5 ms for this pulse."). Informational thinning note; one-time notice above 800 BPS. Buttons: "Save profile", "Cancel".
+- **More:** Output (polarity with the rule "the pulse must reach the interrupter going up first", volume warning level as % of the phone's maximum, sample rate read-only), Help, Export WAV (M4), About (version; 7 taps open developer options, M4).
+
+## 5. The one bold thing: the guarded Arm switch
+High-voltage panels guard their arming switches with a flip cover so they cannot be thrown by accident. The Arm control works the same way:
+1. **Disarmed:** a grey cover over the switch, labelled "Arm". The rail shows the reason it is disarmed in plain words ("Stopped", "Output device changed").
+2. **Tap the cover:** it lifts (one short motion, the only animation outside the display) and shows the switch for 3 s.
+3. **Slide the switch:** the rail turns hazard orange, the label reads "Armed: output can reach the coil".
+4. The cover closes again by itself if the switch is not thrown within 3 s.
+Disarming is one tap (on the switch or Stop); arming always takes two deliberate actions. Everything around it stays quiet.
+
+## 6. Principles
+1. **Colour is state.** Orange = can reach the coil, red = stop / dropped, yellow and cyan = signal. If a colour has no state to report, the element is grey.
+2. **The display is the scope.** Same colours and graticule feel as the bench instrument, so a builder can compare the phone with the scope at a glance.
+3. **Readable at arm's length.** Primary controls 64–72 px, numbers 20–39 px, high contrast. Nothing important is only in a tooltip or a long-press.
+4. **Words say what happens.** "Arm", "Play", "Stop", "Save profile"; errors say what went wrong and how to fix it.
+5. **Restraint.** No gradients, no shadows on cards, no decorative icons. If an element does not report state or take an action, remove it.
+
+## 7. States to design
+Disarmed (default) · cover lifted · armed idle · armed playing · paused (still armed) · stopped by Stop (disarmed, reason shown) · stopped by an event (reason banner) · no file (empty state: "Open a MIDI file" and the built-in tunes) · bad file (the parser's message and "Open another file") · volume warning.
+
+## 8. Open points for the user
+- Light panel by day; is a **night panel** variant needed for dark rooms (panel `#2B3034`, legends `#D6D9DC`, same display)? Proposed: follow the phone's dark mode.
+- The two-step guarded Arm adds a tap. OK for every arm, or only the first after app start?
