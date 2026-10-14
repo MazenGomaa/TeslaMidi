@@ -1,0 +1,272 @@
+import 'package:flutter/material.dart';
+
+import '../../core/profile/profile.dart';
+import '../output/arm_controller.dart';
+import 'player_controller.dart';
+
+/// Minimal M1 player: open, Arm, Play/Pause, a big always-visible Stop,
+/// BPS meter and counters (screens.md §1, safety-engine.md §5).
+class PlayerScreen extends StatelessWidget {
+  final PlayerController player;
+  final ArmController arm;
+
+  const PlayerScreen({super.key, required this.player, required this.arm});
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([player, arm]),
+      builder: (context, _) => Scaffold(
+        appBar: AppBar(title: const Text('Tesla MIDI')),
+        body: SafeArea(
+          child: Column(
+            children: [
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    _ArmCard(arm: arm),
+                    const SizedBox(height: 12),
+                    _SongCard(player: player),
+                    const SizedBox(height: 12),
+                    _MeterCard(player: player),
+                    if (player.message != null) ...[
+                      const SizedBox(height: 12),
+                      Text(
+                        player.message!,
+                        key: const Key('message'),
+                        style: Theme.of(context).textTheme.bodyLarge,
+                      ),
+                    ],
+                    const SizedBox(height: 16),
+                    Text(
+                      'These limits cover only this app\'s audio. They are not '
+                      'a substitute for hardware protection in the coil. Other '
+                      'apps\' sounds also reach the coil and bypass them.',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+              _StopBar(player: player),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ArmCard extends StatelessWidget {
+  final ArmController arm;
+  const _ArmCard({required this.arm});
+
+  @override
+  Widget build(BuildContext context) {
+    final armed = arm.armed;
+    final scheme = Theme.of(context).colorScheme;
+    return Card(
+      color: armed ? scheme.errorContainer : scheme.surfaceContainerHighest,
+      child: SwitchListTile(
+        key: const Key('arm'),
+        title: Text(
+          armed ? 'ARMED' : 'Disarmed',
+          style: Theme.of(context).textTheme.titleLarge?.copyWith(
+            fontWeight: FontWeight.bold,
+            color: armed ? scheme.onErrorContainer : null,
+          ),
+        ),
+        subtitle: Text(
+          armed
+              ? 'Output can reach the coil.'
+              : (arm.disarmReason ?? 'Nothing is output until you arm.'),
+        ),
+        value: armed,
+        onChanged: (v) => v ? arm.arm() : arm.disarm('Disarmed by you.'),
+      ),
+    );
+  }
+}
+
+class _SongCard extends StatelessWidget {
+  final PlayerController player;
+  const _SongCard({required this.player});
+
+  @override
+  Widget build(BuildContext context) {
+    final playing = player.state == PlayerState.playing;
+    final busy = player.state == PlayerState.loading;
+    final p = player.profile;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    player.songName ?? 'No file',
+                    key: const Key('songName'),
+                    style: Theme.of(context).textTheme.titleMedium,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                FilledButton.tonalIcon(
+                  key: const Key('open'),
+                  onPressed: playing || busy ? null : player.openPicked,
+                  icon: const Icon(Icons.folder_open),
+                  label: const Text('Open'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            if (busy) const LinearProgressIndicator(),
+            Text(
+              '${_time(player.position)} / ${_time(player.duration)}',
+              key: const Key('time'),
+            ),
+            const SizedBox(height: 8),
+            DropdownButtonFormField<Profile>(
+              key: const Key('profile'),
+              initialValue: p,
+              decoration: const InputDecoration(labelText: 'Profile'),
+              items: [
+                for (final x in player.profiles)
+                  DropdownMenuItem(value: x, child: Text(x.name)),
+              ],
+              onChanged: playing || busy
+                  ? null
+                  : (x) => x == null ? null : player.selectProfile(x),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Max ${p.safety.maxBps.round()} BPS · '
+              '${p.music.minFrequency.round()}–${p.music.maxFrequency.round()} Hz'
+              '${p.note.isEmpty ? '' : ' · ${p.note}'}',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            if (p.thinningNote != null)
+              Text(
+                p.thinningNote!,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            for (final n in player.safetyNotes)
+              Text(n, style: Theme.of(context).textTheme.bodySmall),
+            const SizedBox(height: 8),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                FilledButton.icon(
+                  key: const Key('playPause'),
+                  onPressed: playing
+                      ? player.pause
+                      : (player.canPlay ? player.play : null),
+                  icon: Icon(playing ? Icons.pause : Icons.play_arrow),
+                  label: Text(playing ? 'Pause' : 'Play'),
+                ),
+              ],
+            ),
+            if (!player.arm.armed && player.state != PlayerState.empty)
+              const Padding(
+                padding: EdgeInsets.only(top: 4),
+                child: Text('Arm to play.', textAlign: TextAlign.center),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MeterCard extends StatelessWidget {
+  final PlayerController player;
+  const _MeterCard({required this.player});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = player.stats;
+    final limit = player.safety.maxBps;
+    final theme = Theme.of(context);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  '${s.bps}',
+                  key: const Key('bps'),
+                  style: theme.textTheme.displaySmall,
+                ),
+                const SizedBox(width: 8),
+                Text('BPS (limit ${limit.round()})'),
+              ],
+            ),
+            const SizedBox(height: 6),
+            LinearProgressIndicator(
+              value: (s.bps / limit).clamp(0, 1).toDouble(),
+              minHeight: 8,
+            ),
+            const SizedBox(height: 12),
+            _counter('Pulses sent', s.sent, const Key('sent')),
+            _counter('Dropped by gap', s.droppedGap, const Key('droppedGap')),
+            _counter(
+              'Dropped by limit',
+              s.droppedLimit,
+              const Key('droppedLimit'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _counter(String label, int value, Key key) => Row(
+    children: [
+      Expanded(child: Text(label)),
+      Text('$value', key: key),
+    ],
+  );
+}
+
+class _StopBar extends StatelessWidget {
+  final PlayerController player;
+  const _StopBar({required this.player});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      child: SizedBox(
+        width: double.infinity,
+        height: 72,
+        child: FilledButton.icon(
+          key: const Key('stop'),
+          style: FilledButton.styleFrom(
+            backgroundColor: scheme.error,
+            foregroundColor: scheme.onError,
+            textStyle: const TextStyle(
+              fontSize: 24,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          // Always enabled: Stop must work in every state.
+          onPressed: player.stop,
+          icon: const Icon(Icons.stop, size: 36),
+          label: const Text('STOP'),
+        ),
+      ),
+    );
+  }
+}
+
+String _time(double seconds) {
+  final s = seconds.floor();
+  return '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
+}
