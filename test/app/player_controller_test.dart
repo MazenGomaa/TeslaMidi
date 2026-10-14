@@ -248,11 +248,15 @@ void main() {
     expect(player.message, contains('not a MIDI file'));
   });
 
-  test('profile list offers the M1 profiles only', () {
+  test('profile list offers every pulse-train profile', () {
     expect(player.profiles.map((p) => p.name), [
       'Bring-up',
       'Small SSTC',
+      'Small DRSSTC',
+      'Medium DRSSTC',
+      'Chords (careful)',
       'KB0032 DRSSTC',
+      'KB0032 DRSSTC duet',
     ]);
   });
 

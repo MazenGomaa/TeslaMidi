@@ -138,11 +138,15 @@ void main() {
       },
     );
 
-    test('M1 offers only one-voice pulse-train profiles (Q-M1)', () {
+    test('all pulse-train profiles are offered; square test waits for M4', () {
       expect(builtInProfiles.where((p) => p.supportedNow).map((p) => p.name), [
         'Bring-up',
         'Small SSTC',
+        'Small DRSSTC',
+        'Medium DRSSTC',
+        'Chords (careful)',
         'KB0032 DRSSTC',
+        'KB0032 DRSSTC duet',
       ]);
     });
   });

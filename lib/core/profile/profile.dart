@@ -55,8 +55,7 @@ class Profile {
     return null;
   }
 
-  /// Whether this profile can run in M1 (one voice, pulse train only).
-  /// Open item Q-M1: multi-voice profiles need M2, square test needs M4.
-  bool get supportedNow =>
-      mode == ProfileMode.pulseTrain && music.polyphony == 1;
+  /// Whether this profile can run now: pulse train with 1–4 voices (M2a).
+  /// The square test waveform needs M4.
+  bool get supportedNow => mode == ProfileMode.pulseTrain;
 }
