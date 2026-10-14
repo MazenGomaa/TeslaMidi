@@ -1,0 +1,290 @@
+import 'dart:math';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tesla_midi/core/render/pulse_renderer.dart';
+import 'package:tesla_midi/core/render/pulse_shape.dart';
+import 'package:tesla_midi/core/safety/safety_settings.dart';
+import 'package:tesla_midi/core/synth/note_mapper.dart';
+
+import '../../support/signal_models.dart';
+
+const rates = [44100, 48000];
+
+/// A spread of shapes across the developer ranges, plus the default.
+List<PulseShape> shapes() => [
+  PulseShape(),
+  PulseShape(width: 100e-6, lobeRatio: 1.0, ramp: 50e-6),
+  PulseShape(width: 100e-6, lobeRatio: 1.0, ramp: 300e-6), // H < 0 → R = 2W/k
+  PulseShape(width: 1000e-6, lobeRatio: 0.3, ramp: 300e-6),
+  PulseShape(width: 250e-6, lobeRatio: 0.45, ramp: 120e-6, amplitude: 1.0),
+  PulseShape(amplitude: 0.05),
+];
+
+/// Random edge times with spacing ≥ P + S (what the safety engine allows).
+List<double> randomTrain(
+  Random r,
+  PulseShape s,
+  int n, {
+  double maxGap = 0.02,
+}) {
+  final minGap = s.length + SafetySettings.settleMargin;
+  final out = <double>[];
+  var t = 0.5 + r.nextDouble() * 0.01;
+  for (var i = 0; i < n; i++) {
+    out.add(t);
+    t += minGap + r.nextDouble() * (r.nextBool() ? 0.002 : maxGap);
+  }
+  return out;
+}
+
+Float32List renderAll(PulseRenderer pr, List<double> times) {
+  final len = ((times.last + 0.01) * pr.sampleRate).ceil();
+  return pr.render(times, 0, len);
+}
+
+void main() {
+  group('shape (signal-design.md §3)', () {
+    test('defaults: H = 200 µs, P = 450 µs, zero DC', () {
+      final s = PulseShape();
+      expect(s.amplitude, 0.8);
+      expect(s.width, 150e-6);
+      expect(s.lobe, closeTo(0.48, 1e-12));
+      expect(s.hold, closeTo(200e-6, 1e-12));
+      expect(s.ramp, 100e-6);
+      expect(s.length, closeTo(450e-6, 1e-12));
+      expect(s.integral(1, 1), closeTo(0, 1e-15));
+    });
+
+    test('negative H → H = 0 and R = 2W/k', () {
+      final s = PulseShape(width: 100e-6, lobeRatio: 1.0, ramp: 300e-6);
+      expect(s.hold, 0);
+      expect(s.ramp, closeTo(200e-6, 1e-15));
+      expect(s.integral(1, 1), closeTo(0, 1e-15));
+    });
+
+    test('values are clamped to their ranges', () {
+      final s = PulseShape(amplitude: 2, width: 1e-6, lobeRatio: 0.1, ramp: 1);
+      expect(s.amplitude, 1.0);
+      expect(s.width, 100e-6);
+      expect(s.lobeRatio, 0.3);
+      expect(s.ramp, 300e-6);
+    });
+  });
+
+  group('rendered pulses', () {
+    test('zero sum per pulse, incl. the fractional first sample', () {
+      final r = Random(5);
+      for (final rate in rates) {
+        for (final s in shapes()) {
+          final pr = PulseRenderer(s, rate);
+          for (var i = 0; i < 300; i++) {
+            final edge = 1000 + r.nextDouble();
+            final (first, v) = pr.pulseSamples(edge);
+            // Sum of the float32 samples as output.
+            final sum = v.fold<double>(0, (a, b) => a + b);
+            expect(sum.abs(), lessThan(1e-7), reason: '$s at $rate');
+            // First sample: A × fraction of that sample after the edge.
+            expect(first, edge.floor());
+            expect(v[0], closeTo(s.amplitude * (first + 1 - edge), 1e-7));
+            // Then full +A until the positive width ends.
+            expect(v[1], closeTo(s.amplitude, 1e-7));
+          }
+        }
+      }
+    });
+
+    test('exact zero between pulses and in silence', () {
+      final r = Random(8);
+      for (final rate in rates) {
+        for (final s in shapes()) {
+          final pr = PulseRenderer(s, rate);
+          final times = randomTrain(r, s, 200);
+          final out = renderAll(pr, times);
+          final inside = List<bool>.filled(out.length, false);
+          for (final t in times) {
+            final (first, v) = pr.pulseSamples(t * rate);
+            for (var i = 0; i < v.length; i++) {
+              inside[first + i] = true;
+            }
+          }
+          for (var n = 0; n < out.length; n++) {
+            if (!inside[n]) {
+              expect(out[n], 0.0, reason: 'sample $n not exact zero');
+            }
+          }
+          // Before the first pulse: 0.5 s of exact zero.
+          expect(
+            out.sublist(0, (0.5 * rate).floor()).every((v) => v == 0),
+            isTrue,
+          );
+        }
+      }
+    });
+
+    test('pulses never overlap; too-close pulses are refused', () {
+      final s = PulseShape();
+      final pr = PulseRenderer(s, 48000);
+      // Exactly P + S apart: allowed, footprints are disjoint.
+      final ok = [1.0, 1.0 + s.length + SafetySettings.settleMargin];
+      final (f0, v0) = pr.pulseSamples(ok[0] * 48000);
+      final (f1, _) = pr.pulseSamples(ok[1] * 48000);
+      expect(f0 + v0.length, lessThanOrEqualTo(f1));
+      expect(() => pr.render(ok, 47000, 2000), returnsNormally);
+      // Closer than P + S: renderer refuses instead of summing.
+      expect(() => pr.render([1.0, 1.0004], 47000, 2000), throwsStateError);
+    });
+
+    test('rendering in blocks equals rendering at once (chunk boundaries)', () {
+      final r = Random(13);
+      for (final rate in rates) {
+        final s = PulseShape();
+        final pr = PulseRenderer(s, rate);
+        final times = randomTrain(r, s, 300, maxGap: 0.004);
+        final whole = renderAll(pr, times);
+        var pos = 0;
+        while (pos < whole.length) {
+          final len = min(1 + r.nextInt(97), whole.length - pos);
+          final block = pr.render(times, pos, len);
+          for (var i = 0; i < len; i++) {
+            expect(block[i], whole[pos + i]);
+          }
+          pos += len;
+        }
+      }
+    });
+
+    test('mono: both stereo channels identical', () {
+      final pr = PulseRenderer(PulseShape(), 48000);
+      final mono = renderAll(pr, [0.5, 0.501, 0.5031234]);
+      final st = monoToStereo(mono);
+      expect(st.length, mono.length * 2);
+      for (var i = 0; i < mono.length; i++) {
+        expect(st[2 * i], mono[i]);
+        expect(st[2 * i + 1], mono[i]);
+      }
+    });
+  });
+
+  group('comparator simulation (testing.md §1)', () {
+    // H = T: lower trip point at bias (UNVERIFIED, hardware.md §A).
+    void expectOneTriggerPerPulse(
+      List<double> signal,
+      int pulses,
+      double amplitude,
+      double fromPct,
+      String what,
+    ) {
+      for (var pct = fromPct; pct <= 50.0001; pct += 2.5) {
+        final t = amplitude * pct / 100;
+        final trig = comparatorTriggers(signal, upper: t, lower: t - t);
+        expect(trig.length, pulses, reason: '$what, T = $pct %');
+      }
+    }
+
+    test('raw output: one trigger per pulse for T 5–50 %', () {
+      final r = Random(21);
+      for (final rate in rates) {
+        for (final s in shapes()) {
+          final pr = PulseRenderer(s, rate);
+          final times = randomTrain(r, s, 150);
+          final out = renderAll(pr, times);
+          expectOneTriggerPerPulse(
+            out,
+            times.length,
+            s.amplitude,
+            5,
+            '$s @ $rate',
+          );
+        }
+      }
+    });
+
+    test('after a codec-like low-pass (linear-phase FIR, 16 kHz): '
+        'one trigger per pulse for T 10–50 %', () {
+      final r = Random(34);
+      for (final rate in rates) {
+        final h = firLowPass(sampleRate: rate);
+        for (final s in shapes()) {
+          final pr = PulseRenderer(s, rate);
+          final times = randomTrain(r, s, 60, maxGap: 0.003);
+          final y = filter(renderAll(pr, times), h);
+          expectOneTriggerPerPulse(
+            y,
+            times.length,
+            s.amplitude,
+            10,
+            '$s @ $rate',
+          );
+          // Triggers land at the pulses' rising edges.
+          final trig = comparatorTriggers(
+            y,
+            upper: 0.3 * s.amplitude,
+            lower: 0,
+          );
+          for (var i = 0; i < times.length; i++) {
+            expect((trig[i] - times[i] * rate).abs(), lessThan(3));
+          }
+        }
+      }
+    });
+
+    test('sanity: the low-pass really rings (≈ 9 % overshoot on a step)', () {
+      final h = firLowPass(sampleRate: 48000);
+      final step = [for (var i = 0; i < 400; i++) i < 200 ? 0.0 : 1.0];
+      final y = filter(step, h);
+      final peak = y.reduce(max);
+      expect(peak, greaterThan(1.07));
+      expect(peak, lessThan(1.12));
+    });
+  });
+
+  group('fractional edge', () {
+    test(
+      'mean interval matches the note period within 1 µs over a long run',
+      () {
+        for (final rate in rates) {
+          final pr = PulseRenderer(PulseShape(), rate);
+          final f = noteFrequency(
+            60,
+          ); // 261.63 Hz: not a whole number of samples
+          final times = [for (var k = 0; k < 2600; k++) 0.5 + k / f]; // ~10 s
+          final out = renderAll(pr, times);
+          // Edge from the first sample: n + 1 − v/A.
+          final edges = <double>[];
+          for (var n = 1; n < out.length; n++) {
+            if (out[n - 1] == 0 && out[n] > 0) {
+              edges.add(n + 1 - out[n] / pr.shape.amplitude);
+            }
+          }
+          expect(edges.length, times.length);
+          final mean = (edges.last - edges.first) / (edges.length - 1) / rate;
+          expect((mean - 1 / f).abs(), lessThan(1e-6));
+          for (var i = 0; i < edges.length; i++) {
+            expect(edges[i] / rate, closeTo(times[i], 1e-6));
+          }
+        }
+      },
+    );
+
+    test('each edge after the codec low-pass is within 2 µs of its event time '
+        '(whole-sample placement would be off by up to 10 µs)', () {
+      // Addition to testing.md (open item Q-D1): the mean-interval test above
+      // also passes with whole-sample rounding, so check every edge.
+      for (final rate in rates) {
+        final pr = PulseRenderer(PulseShape(), rate);
+        final f = noteFrequency(60);
+        final times = [for (var k = 0; k < 600; k++) 0.5 + k / f];
+        final y = filter(renderAll(pr, times), firLowPass(sampleRate: rate));
+        final cross = risingCrossings(y, 0.5 * pr.shape.amplitude);
+        expect(cross.length, times.length);
+        final errors = [
+          for (var i = 0; i < times.length; i++) cross[i] / rate - times[i],
+        ];
+        final bias = errors.reduce((a, b) => a + b) / errors.length;
+        final worst = errors.map((e) => (e - bias).abs()).reduce(max);
+        expect(worst, lessThan(2e-6), reason: 'rate $rate, worst $worst');
+      }
+    });
+  });
+}
