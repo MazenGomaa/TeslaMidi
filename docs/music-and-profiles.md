@@ -9,11 +9,11 @@
   - outer: top note + bottom note, then newest
 - **Note range:** min/max frequency (default 60–400 Hz). Notes outside are moved by octaves into the range (**fold**, default) or dropped.
 - **Transpose:** ±36 semitones.
-- **Channels:** list of MIDI channels in the song with note count and range; mute/solo per channel; channel 10 (drums) muted by default.
+- **Channels:** list of MIDI channels in the song with note count and range; mute/solo per channel; channel 10 (drums) muted by default. Solo wins over mute: with any channel soloed, only soloed channels play.
 - **Pitch bend:** on/off; read the RPN 0 bend range (default ±2 semitones).
 - **Velocity:**
   - ignore (default);
-  - density: drop a share of pulses for quiet notes (before the safety engine). The help notes that this changes the tone.
+  - density: drop a share of pulses for quiet notes (before the safety engine): a note sends velocity/127 of its bursts, always including its first. The help notes that this changes the tone.
 - **Output level:** 0.05–1 (default 0.8).
 - **Tempo:** playback speed 50–200 %. **Loop:** whole song or A–B.
 

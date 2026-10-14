@@ -44,6 +44,9 @@ class _Instance {
 class _Voice {
   double frequency;
 
+  /// Velocity density accumulator: a burst is sent when it reaches 1.
+  double density = 1.0;
+
   /// Next burst time = anchor + count / frequency. Recomputing from an anchor
   /// avoids accumulating rounding error over long notes.
   double anchor;
@@ -85,11 +88,12 @@ List<Burst> generateBursts(MidiSong song, MusicSettings settings) {
   }
   if (settings.pitchBend) {
     for (final e in song.channelEvents) {
-      if (settings.mutedChannels.contains(e.channel)) continue;
+      if (!settings.audible(e.channel)) continue;
+      final t = e.time / settings.tempo;
       if (e is PitchBendEvent) {
-        points.add(_Point(e.time, _Kind.bend, order++, event: e));
+        points.add(_Point(t, _Kind.bend, order++, event: e));
       } else if (e is BendRangeEvent) {
-        points.add(_Point(e.time, _Kind.bendRange, order++, event: e));
+        points.add(_Point(t, _Kind.bendRange, order++, event: e));
       }
     }
   }
@@ -168,8 +172,15 @@ List<Burst> generateBursts(MidiSong song, MusicSettings settings) {
     final end = p < points.length ? points[p].time : t;
     for (final entry in voices.entries) {
       final inst = entry.key, v = entry.value;
+      final share = settings.velocity == VelocityMode.density
+          ? inst.velocity / 127
+          : 1.0;
       while (v.next < end) {
-        out.add(Burst(v.next, inst.note, inst.channel, inst.velocity));
+        if (v.density >= 1) {
+          out.add(Burst(v.next, inst.note, inst.channel, inst.velocity));
+          v.density -= 1;
+        }
+        v.density += share;
         v.count++;
       }
     }
@@ -208,15 +219,15 @@ List<_Instance> _instances(MidiSong song, MusicSettings settings) {
   final lastByKey = <int, _Instance>{};
   var id = 0;
   for (final n in song.notes) {
-    if (settings.mutedChannels.contains(n.channel)) continue;
+    if (!settings.audible(n.channel)) continue;
     if (n.end <= n.start) continue;
     final inst = _Instance(
       id++,
       n.channel,
       n.note,
       n.velocity,
-      n.start,
-      releaseTime(n),
+      n.start / settings.tempo,
+      releaseTime(n) / settings.tempo,
     );
     // Re-striking the same pitch on the same channel ends the previous
     // instance (no doubled voice for one key).

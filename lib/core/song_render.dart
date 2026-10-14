@@ -42,7 +42,7 @@ class EventPass {
       sampleRate: sampleRate,
       width: profile.shape.width,
     );
-    return EventPass(events, song.duration, sampleRate);
+    return EventPass(events, song.duration / profile.music.tempo, sampleRate);
   }
 }
 

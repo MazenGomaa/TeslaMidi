@@ -12,6 +12,16 @@ enum VoicePriority {
   outer,
 }
 
+/// How note velocity affects the output (music-and-profiles.md §1).
+enum VelocityMode {
+  /// Velocity is ignored (default).
+  ignore,
+
+  /// Quiet notes send a smaller share of their bursts (velocity / 127),
+  /// dropped before the safety engine. Changes the tone.
+  density,
+}
+
 /// What happens to a note outside the note range.
 enum RangeMode {
   /// Move by octaves into the range (default).
@@ -25,6 +35,8 @@ class MusicSettings {
   static const int minPolyphony = 1;
   static const int maxPolyphony = 4;
   static const int maxTranspose = 36;
+  static const double minTempo = 0.5;
+  static const double maxTempo = 2.0;
 
   /// Voices, 1–4.
   final int polyphony;
@@ -42,6 +54,14 @@ class MusicSettings {
   /// Muted MIDI channels, 0-based (channel 10 = 9).
   final Set<int> mutedChannels;
 
+  /// Solo channels. When not empty, only these play (mutes are ignored).
+  final Set<int> soloChannels;
+
+  /// Playback speed, 0.5–2.0 (50–200 %). Changes timing, not pitch.
+  final double tempo;
+
+  final VelocityMode velocity;
+
   const MusicSettings({
     this.polyphony = 1,
     this.priority = VoicePriority.highest,
@@ -51,7 +71,11 @@ class MusicSettings {
     this.transpose = 0,
     this.pitchBend = true,
     this.mutedChannels = const {9},
-  }) : assert(polyphony >= minPolyphony && polyphony <= maxPolyphony),
+    this.soloChannels = const {},
+    this.tempo = 1.0,
+    this.velocity = VelocityMode.ignore,
+  }) : assert(tempo >= minTempo && tempo <= maxTempo),
+       assert(polyphony >= minPolyphony && polyphony <= maxPolyphony),
        assert(transpose >= -maxTranspose && transpose <= maxTranspose),
        assert(minFrequency > 0 && maxFrequency >= minFrequency);
 
@@ -64,6 +88,9 @@ class MusicSettings {
     int? transpose,
     bool? pitchBend,
     Set<int>? mutedChannels,
+    Set<int>? soloChannels,
+    double? tempo,
+    VelocityMode? velocity,
   }) => MusicSettings(
     polyphony: polyphony ?? this.polyphony,
     priority: priority ?? this.priority,
@@ -73,5 +100,13 @@ class MusicSettings {
     transpose: transpose ?? this.transpose,
     pitchBend: pitchBend ?? this.pitchBend,
     mutedChannels: mutedChannels ?? this.mutedChannels,
+    soloChannels: soloChannels ?? this.soloChannels,
+    tempo: tempo ?? this.tempo,
+    velocity: velocity ?? this.velocity,
   );
+
+  /// Whether [channel] (0-based) plays: solo wins over mute.
+  bool audible(int channel) => soloChannels.isEmpty
+      ? !mutedChannels.contains(channel)
+      : soloChannels.contains(channel);
 }
