@@ -229,6 +229,54 @@ void main() {
       }
     });
 
+    test('inverted output (inverting receiver, device test 1): one trigger '
+        'per pulse, on the −A → +L step (W later), but with less margin', () {
+      // Inverted, the pulse is −A for W, then +L, then a ramp down to zero.
+      // The firing edge is −A → +L, so the threshold must stay below L = k·A.
+      // After the codec-like filter, the pre-ringing of the first (now
+      // downward) step bumps the signal ≈ 9–12 % of A above zero just
+      // before the pulse, which double-fires low thresholds. Measured margins
+      // (this model): normal polarity is clean from T = 10 % of A, inverted
+      // only from T = 15 % of A. See STATUS.md → Open items (polarity).
+      final r = Random(55);
+      for (final rate in rates) {
+        final h = firLowPass(sampleRate: rate);
+        for (final s in shapes()) {
+          final pr = PulseRenderer(s, rate);
+          final times = randomTrain(r, s, 60, maxGap: 0.003);
+          final raw = renderAll(pr, times).map((v) => -v).toList();
+          final lp = filter(raw, h);
+          final top = min(0.5 * s.amplitude, 0.9 * s.lobe);
+          for (final (signal, from) in [(raw, 0.05), (lp, 0.15)]) {
+            for (
+              var t = from * s.amplitude;
+              t <= top;
+              t += 0.025 * s.amplitude
+            ) {
+              final trig = comparatorTriggers(signal, upper: t, lower: 0);
+              expect(
+                trig.length,
+                times.length,
+                reason: '$s @ $rate, T = ${t / s.amplitude}·A',
+              );
+              for (var i = 0; i < times.length; i++) {
+                final edge = (times[i] + s.width) * rate;
+                expect((trig[i] - edge).abs(), lessThan(3));
+              }
+            }
+          }
+          // And the limitation itself, so it is not forgotten: inverted +
+          // codec ringing double-fires at T = 5 % of A.
+          final low = comparatorTriggers(
+            lp,
+            upper: 0.05 * s.amplitude,
+            lower: 0,
+          );
+          expect(low.length, greaterThan(times.length));
+        }
+      }
+    });
+
     test('sanity: the low-pass really rings (≈ 9 % overshoot on a step)', () {
       final h = firLowPass(sampleRate: 48000);
       final step = [for (var i = 0; i < 400; i++) i < 200 ? 0.0 : 1.0];
