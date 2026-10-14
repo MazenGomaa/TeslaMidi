@@ -1,0 +1,7 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- CLAUDE.md rule 8: the release build must never have INTERNET, even if a
+         plugin merges it in. Debug/profile manifests add it for Flutter tooling.
+         Checked by tool/check_release_permissions.sh. -->
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+</manifest>
