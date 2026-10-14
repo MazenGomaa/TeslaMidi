@@ -10,15 +10,25 @@ import 'app/player/player_screen.dart';
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(
-    TeslaMidiApp(output: PlatformAudioOutput(), files: PlatformFileSource()),
+    TeslaMidiApp(
+      output: PlatformAudioOutput(),
+      files: PlatformFileSource(),
+      settings: PlatformSettingsStore(),
+    ),
   );
 }
 
 class TeslaMidiApp extends StatefulWidget {
   final AudioOutput output;
   final FileSource files;
+  final SettingsStore? settings;
 
-  const TeslaMidiApp({super.key, required this.output, required this.files});
+  const TeslaMidiApp({
+    super.key,
+    required this.output,
+    required this.files,
+    this.settings,
+  });
 
   @override
   State<TeslaMidiApp> createState() => _TeslaMidiAppState();
@@ -31,6 +41,7 @@ class _TeslaMidiAppState extends State<TeslaMidiApp>
     output: widget.output,
     files: widget.files,
     arm: arm,
+    settings: widget.settings,
   );
   late final Timer _idle;
 
@@ -41,6 +52,7 @@ class _TeslaMidiAppState extends State<TeslaMidiApp>
     // Disarmed on start, on both sides (CLAUDE.md rule 7).
     unawaited(arm.disarm('Nothing is output until you arm.'));
     _idle = Timer.periodic(const Duration(seconds: 15), (_) => arm.checkIdle());
+    unawaited(player.loadSettings());
     unawaited(player.openIncoming());
   }
 

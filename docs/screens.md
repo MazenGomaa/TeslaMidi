@@ -6,6 +6,7 @@ The **Stop** button and the **Arm** state are visible on every screen that can p
    - Open `.mid` / `.midi` / `.rmi` via the system file picker and the "open with" intent.
    - Title, time, seek bar.
    - Play / Pause / Stop, Arm switch.
+   - Output polarity: Normal / Inverted (`signal-design.md` §3a).
    - Live BPS meter and counters (`safety-engine.md` §5).
    - **Whole-song BPS graph**, computed before play from the event pass (`architecture.md` §3), with the limit line and dropped-pulse regions marked.
 2. **Song settings:** channels (mute/solo, note count, range), transpose, tempo, loop, profile picker.

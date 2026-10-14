@@ -58,6 +58,13 @@ After quantising to samples, correct the hold samples so that the **sum of the p
 
 W is **not** the coil's on-time in fixed-burst mode. Pass-through mode uses the pulse width as on-time (`music-and-profiles.md` → Developer options).
 
+## 3a. Output polarity
+Some receivers invert the signal (device test 1: a test phone + Bluetooth receiver showed the pulse going **down** first). The coil fires on **upward** crossings, so the pulse must arrive at the interrupter going **up** first.
+- Setting **Output polarity: Normal / Inverted** on the player screen, default Normal, saved on the device, changeable only while not playing. Inverted negates every pulse sample; silence stays exact +0.0.
+- Inverted output through an inverting receiver gives the normal pulse at the coil. A wrong setting still fires once per pulse (on the −A → +L step, W later) but with less margin against codec ringing (`testing.md` comparator tests: normal clean from T ≈ 10 % of A, inverted only from ≈ 15 %).
+- Pass-through mode (M4) must not be used with the wrong polarity: the on-time would be H + R instead of W.
+- Users without a scope cannot see the polarity. How to choose it without one is an open item (`STATUS.md`).
+
 ## 4. Sample rate
 - Render at the device's **native output rate** (`AudioManager.getProperty(PROPERTY_OUTPUT_SAMPLE_RATE)`), so Android does not resample. Resampling a sharp edge adds ringing, including ringing *before* the edge.
 - Dev option: force 44.1 or 48 kHz, for testing.

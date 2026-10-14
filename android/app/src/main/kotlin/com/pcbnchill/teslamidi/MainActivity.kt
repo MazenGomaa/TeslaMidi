@@ -70,6 +70,20 @@ class MainActivity : FlutterActivity() {
             }
         }
 
+        val prefs = getSharedPreferences("teslamidi", MODE_PRIVATE)
+        MethodChannel(messenger, "teslamidi/settings").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "getString" -> result.success(prefs.getString(call.arguments as String, null))
+                "setString" -> {
+                    val key = call.argument<String>("key")!!
+                    val value = call.argument<String>("value")!!
+                    prefs.edit().putString(key, value).apply()
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
+
         MethodChannel(messenger, "teslamidi/files").setMethodCallHandler { call, result ->
             when (call.method) {
                 "pick" -> files.pick { result.success(it) }

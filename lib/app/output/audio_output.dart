@@ -101,3 +101,22 @@ class PlatformFileSource implements FileSource {
     return PickedFile(r['name'] as String? ?? '', r['bytes']! as Uint8List);
   }
 }
+
+/// Small persistent key/value settings (Android SharedPreferences through
+/// our own channel; no plugin).
+abstract class SettingsStore {
+  Future<String?> getString(String key);
+  Future<void> setString(String key, String value);
+}
+
+class PlatformSettingsStore implements SettingsStore {
+  static const _method = MethodChannel('teslamidi/settings');
+
+  @override
+  Future<String?> getString(String key) =>
+      _method.invokeMethod<String>('getString', key);
+
+  @override
+  Future<void> setString(String key, String value) =>
+      _method.invokeMethod('setString', {'key': key, 'value': value});
+}

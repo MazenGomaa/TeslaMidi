@@ -154,6 +154,58 @@ void main() {
       }
     });
 
+    test('inverted polarity: exact negation of every pulse sample, '
+        'silence stays +0.0', () {
+      final r = Random(77);
+      for (final rate in rates) {
+        final s = PulseShape();
+        final times = randomTrain(r, s, 100);
+        final len = ((times.last + 0.01) * rate).ceil();
+        final normal = PulseRenderer(s, rate).render(times, 0, len);
+        final inv = PulseRenderer(
+          s,
+          rate,
+          polarity: OutputPolarity.inverted,
+        ).render(times, 0, len);
+        final bytes = ByteData.sublistView(inv);
+        for (var i = 0; i < len; i++) {
+          if (normal[i] == 0) {
+            // +0.0 exactly (bit pattern 0), never −0.0.
+            expect(bytes.getUint32(i * 4, Endian.little), 0);
+          } else {
+            expect(inv[i], -normal[i]);
+          }
+        }
+        // First sample of each pulse now goes down.
+        final first = inv.firstWhere((v) => v != 0);
+        expect(first, lessThan(0));
+      }
+    });
+
+    test('inverted polarity through an inverting receiver = normal pulse '
+        'at the coil: one trigger per pulse at the event time', () {
+      final r = Random(78);
+      final rate = 48000;
+      final s = PulseShape();
+      final pr = PulseRenderer(s, rate, polarity: OutputPolarity.inverted);
+      final times = randomTrain(r, s, 60, maxGap: 0.003);
+      final atCoil = filter(
+        renderAll(pr, times).map((v) => -v).toList(), // receiver inverts
+        firLowPass(sampleRate: rate),
+      );
+      for (var pct = 10.0; pct <= 50.0001; pct += 2.5) {
+        final trig = comparatorTriggers(
+          atCoil,
+          upper: s.amplitude * pct / 100,
+          lower: 0,
+        );
+        expect(trig.length, times.length, reason: 'T = $pct %');
+        for (var i = 0; i < times.length; i++) {
+          expect((trig[i] - times[i] * rate).abs(), lessThan(3));
+        }
+      }
+    });
+
     test('mono: both stereo channels identical', () {
       final pr = PulseRenderer(PulseShape(), 48000);
       final mono = renderAll(pr, [0.5, 0.501, 0.5031234]);

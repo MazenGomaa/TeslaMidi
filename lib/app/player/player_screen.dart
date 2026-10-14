@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/profile/profile.dart';
+import '../../core/render/pulse_renderer.dart';
 import '../output/arm_controller.dart';
 import 'player_controller.dart';
 
@@ -154,6 +155,34 @@ class _SongCard extends StatelessWidget {
               ),
             for (final n in player.safetyNotes)
               Text(n, style: Theme.of(context).textTheme.bodySmall),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                const Expanded(child: Text('Output polarity')),
+                SegmentedButton<OutputPolarity>(
+                  key: const Key('polarity'),
+                  segments: const [
+                    ButtonSegment(
+                      value: OutputPolarity.normal,
+                      label: Text('Normal'),
+                    ),
+                    ButtonSegment(
+                      value: OutputPolarity.inverted,
+                      label: Text('Inverted'),
+                    ),
+                  ],
+                  selected: {player.polarity},
+                  onSelectionChanged: playing || busy
+                      ? null
+                      : (v) => player.setPolarity(v.single),
+                ),
+              ],
+            ),
+            Text(
+              'Choose so the pulse at the interrupter input goes UP first '
+              '(check with a scope). Use Inverted if your receiver flips it.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
             const SizedBox(height: 8),
             Row(
               mainAxisAlignment: MainAxisAlignment.center,

@@ -4,6 +4,7 @@ import 'package:tesla_midi/app/output/arm_controller.dart';
 import 'package:tesla_midi/app/output/audio_output.dart';
 import 'package:tesla_midi/app/player/player_controller.dart';
 import 'package:tesla_midi/app/player/player_screen.dart';
+import 'package:tesla_midi/core/render/pulse_renderer.dart';
 
 import 'player_controller_test.dart'
     show FakeFiles, FakeOutput, inline, twoSecondSong;
@@ -11,6 +12,10 @@ import 'player_controller_test.dart'
 void main() {
   testWidgets('player: disarmed at start, Stop always visible, '
       'arm → open → play updates the meter and counters', (tester) async {
+    // Phone-sized window (the default 800×600 test view hides the meter).
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.5;
+    addTearDown(tester.view.reset);
     final out = FakeOutput();
     final files = FakeFiles()..next = PickedFile('scale.mid', twoSecondSong());
     final arm = ArmController(out);
@@ -36,6 +41,15 @@ void main() {
     expect(find.text('scale.mid'), findsOneWidget);
     expect(find.text('Arm to play.'), findsOneWidget);
     expect(tester.widget<FilledButton>(play).onPressed, isNull);
+
+    // Polarity can be switched while stopped.
+    expect(player.polarity, OutputPolarity.normal);
+    await tester.tap(find.text('Inverted'));
+    await tester.pumpAndSettle();
+    expect(player.polarity, OutputPolarity.inverted);
+    await tester.tap(find.text('Normal'));
+    await tester.pumpAndSettle();
+    expect(player.polarity, OutputPolarity.normal);
 
     await tester.tap(find.byKey(const Key('arm')));
     await tester.pumpAndSettle();

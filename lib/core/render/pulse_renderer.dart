@@ -10,15 +10,23 @@ import 'dart:typed_data';
 import '../safety/safety_settings.dart';
 import 'pulse_shape.dart';
 
+/// Output polarity (signal-design.md §3a). Some receivers invert the
+/// signal; [inverted] pre-inverts it so the coil sees the normal pulse.
+enum OutputPolarity { normal, inverted }
+
 class PulseRenderer {
   final PulseShape shape;
   final int sampleRate;
+  final OutputPolarity polarity;
 
   /// Pulse length in samples (fractional).
   final double _lengthSamples;
 
-  PulseRenderer(this.shape, this.sampleRate)
-    : _lengthSamples = shape.length * sampleRate;
+  PulseRenderer(
+    this.shape,
+    this.sampleRate, {
+    this.polarity = OutputPolarity.normal,
+  }) : _lengthSamples = shape.length * sampleRate;
 
   /// Minimum spacing the renderer accepts: P + S (signal-design.md §3).
   double get minSpacing => shape.length + SafetySettings.settleMargin;
@@ -70,8 +78,11 @@ class PulseRenderer {
       final (first, values) = pulseSamples(edge);
       final from = math.max(first, startSample);
       final to = math.min(first + values.length, end);
+      final sign = polarity == OutputPolarity.inverted ? -1.0 : 1.0;
       for (var n = from; n < to; n++) {
-        out[n - startSample] = values[n - first];
+        final v = values[n - first];
+        // `v != 0` keeps silence as +0.0 (never −0.0) when inverted.
+        out[n - startSample] = v != 0 ? sign * v : 0.0;
       }
     }
     return out;

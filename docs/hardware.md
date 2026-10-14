@@ -16,6 +16,7 @@ Example: the source project's kit interrupter (KB003 kit), confirmed from the sc
 
 Consequences:
 - **Volume changes nothing** above the threshold. Any normal phone level fires it.
+  - **Not over Bluetooth (device test 1, 2026-10-14):** codec ringing and noise between pulses scale with volume, while the threshold is fixed (≈ 50 mV). A pulse of ≈ 0.9 V puts the threshold at ≈ 5 % of the pulse, where ringing can fire extra bursts. Keep the receiver output low (target to be confirmed by device test 1b, `STATUS.md`).
 - **Waveform shape does not change the sound.** Only the **times of upward crossings** matter: one crossing = one burst.
 - To fire again, the signal must first fall **below the lower trip point** (re-arm the comparator) and then rise above the threshold. The pulse's negative lobe does this (`signal-design.md`).
 - The app **cannot change on-time**; it only chooses **when** bursts start.

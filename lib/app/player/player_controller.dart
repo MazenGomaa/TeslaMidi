@@ -25,15 +25,38 @@ class PlayerController extends ChangeNotifier {
   final AudioOutput output;
   final FileSource files;
   final ArmController arm;
+  final SettingsStore? settings;
   final Future<T> Function<T>(T Function() work) _compute;
 
   PlayerController({
     required this.output,
     required this.files,
     required this.arm,
+    this.settings,
     Future<T> Function<T>(T Function() work)? compute,
   }) : _compute = compute ?? _isolateRun {
     _eventSub = output.events.listen(_onOutputEvent);
+  }
+
+  /// Output polarity for the connected receiver (signal-design.md §3a).
+  /// Saved on the device; changeable only while not playing.
+  OutputPolarity polarity = OutputPolarity.normal;
+
+  Future<void> loadSettings() async {
+    final saved = await settings?.getString(polarityKey);
+    polarity = saved == OutputPolarity.inverted.name
+        ? OutputPolarity.inverted
+        : OutputPolarity.normal;
+    notifyListeners();
+  }
+
+  static const String polarityKey = 'outputPolarity';
+
+  Future<void> setPolarity(OutputPolarity p) async {
+    if (state == PlayerState.playing || state == PlayerState.loading) return;
+    polarity = p;
+    notifyListeners();
+    await settings?.setString(polarityKey, p.name);
   }
 
   static Future<T> _isolateRun<T>(T Function() work) => Isolate.run(work);
@@ -140,7 +163,10 @@ class PlayerController extends ChangeNotifier {
     final pass = _pass!;
     final rate = _sampleRate!;
     final plan = RenderPlan.from(pass, safety, songStart: position);
-    final chunker = PcmChunker(plan, PulseRenderer(profile.shape, rate));
+    final chunker = PcmChunker(
+      plan,
+      PulseRenderer(profile.shape, rate, polarity: polarity),
+    );
     final started = await output.start(rate);
     if (started != StartResult.ok) {
       message = started == StartResult.noFocus

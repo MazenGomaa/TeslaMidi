@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tesla_midi/app/output/arm_controller.dart';
 import 'package:tesla_midi/app/output/audio_output.dart';
 import 'package:tesla_midi/app/player/player_controller.dart';
+import 'package:tesla_midi/core/render/pulse_renderer.dart';
 
 import '../support/midi_builder.dart';
 
@@ -18,6 +19,7 @@ class FakeOutput implements AudioOutput {
   int playedFrames = 0;
   final writesWhileDisarmed = <int>[];
   int stops = 0;
+  double? firstNonZero; // first non-zero sample ever written
   Completer<void>? gate; // when set, write() waits on it (back-pressure)
 
   @override
@@ -46,6 +48,14 @@ class FakeOutput implements AudioOutput {
       return false;
     }
     writtenFrames += data.length ~/ 2;
+    if (firstNonZero == null) {
+      for (final v in data) {
+        if (v != 0) {
+          firstNonZero = v;
+          break;
+        }
+      }
+    }
     return true;
   }
 
@@ -60,6 +70,14 @@ class FakeOutput implements AudioOutput {
 
   @override
   Stream<OutputEvent> get events => events$.stream;
+}
+
+class FakeSettings implements SettingsStore {
+  final values = <String, String>{};
+  @override
+  Future<String?> getString(String key) async => values[key];
+  @override
+  Future<void> setString(String key, String value) async => values[key] = value;
 }
 
 class FakeFiles implements FileSource {
@@ -215,5 +233,71 @@ void main() {
 
   test('profile list offers the M1 profiles only', () {
     expect(player.profiles.map((p) => p.name), ['Bring-up', 'Small SSTC']);
+  });
+
+  group('output polarity', () {
+    Future<double> firstSampleWith(OutputPolarity p) async {
+      final o = FakeOutput();
+      final a = ArmController(o);
+      final pl = PlayerController(
+        output: o,
+        files: FakeFiles(),
+        arm: a,
+        compute: inline,
+      );
+      await pl.load('song.mid', twoSecondSong());
+      await pl.setPolarity(p);
+      await a.arm();
+      await pl.play();
+      // Feed past the 0.5 s lead-in (5 chunks of 0.1 s).
+      for (var i = 0; i < 20 && o.firstNonZero == null; i++) {
+        await pumpEventQueue();
+      }
+      pl.dispose();
+      return o.firstNonZero!;
+    }
+
+    test('normal goes up first, inverted goes down first', () async {
+      expect(await firstSampleWith(OutputPolarity.normal), greaterThan(0));
+      expect(await firstSampleWith(OutputPolarity.inverted), lessThan(0));
+    });
+
+    test('saved and restored; default normal', () async {
+      final store = FakeSettings();
+      final o = FakeOutput();
+      final pl = PlayerController(
+        output: o,
+        files: FakeFiles(),
+        arm: ArmController(o),
+        settings: store,
+        compute: inline,
+      );
+      await pl.loadSettings();
+      expect(pl.polarity, OutputPolarity.normal);
+      await pl.setPolarity(OutputPolarity.inverted);
+      expect(store.values[PlayerController.polarityKey], 'inverted');
+
+      final o2 = FakeOutput();
+      final pl2 = PlayerController(
+        output: o2,
+        files: FakeFiles(),
+        arm: ArmController(o2),
+        settings: store,
+        compute: inline,
+      );
+      await pl2.loadSettings();
+      expect(pl2.polarity, OutputPolarity.inverted);
+      pl.dispose();
+      pl2.dispose();
+    });
+
+    test('cannot change while playing', () async {
+      await player.load('song.mid', twoSecondSong());
+      await arm.arm();
+      await player.play();
+      await pumpEventQueue();
+      await player.setPolarity(OutputPolarity.inverted);
+      expect(player.polarity, OutputPolarity.normal);
+    });
   });
 }
