@@ -30,12 +30,16 @@ class PulseShape {
   /// Lobe return ramp R (seconds). Lengthened when H would be negative.
   final double ramp;
 
+  /// The ramp that was asked for (clamped), before any lengthening.
+  final double requestedRamp;
+
   PulseShape._(
     this.amplitude,
     this.width,
     this.lobeRatio,
     this.hold,
     this.ramp,
+    this.requestedRamp,
   );
 
   /// Builds a DC-free shape: `A·W = L·(H + R/2)` → `H = W/k − R/2`; if that
@@ -50,13 +54,14 @@ class PulseShape {
     final a = c(amplitude, minAmplitude, maxAmplitude);
     final w = c(width, minWidth, maxWidth);
     final k = c(lobeRatio, minLobeRatio, maxLobeRatio);
-    var r = c(ramp, minRamp, maxRamp);
+    final requested = c(ramp, minRamp, maxRamp);
+    var r = requested;
     var h = w / k - r / 2;
     if (h < 0) {
       h = 0;
       r = 2 * w / k;
     }
-    return PulseShape._(a, w, k, h, r);
+    return PulseShape._(a, w, k, h, r, requested);
   }
 
   /// Lobe depth L = k·A.

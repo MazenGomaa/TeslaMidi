@@ -41,6 +41,7 @@ Help text: start with **Bring-up** and the interrupter's on-time knob **low**; r
 ## 3. User profiles and per-song settings
 - Create, rename, duplicate, delete user profiles.
 - Export/import as JSON (share sheet / file picker). The JSON has a schema version. Imports are validated and clamped to hard ranges; anything clamped is reported.
+- JSON schema 1: `schema`, `name`, `note`, `music` {voices, priority, minHz, maxHz, outOfRange, pitchBend, velocity}, `safety` {maxBps, allowanceMs, minGapMs, maxDutyPercent, onTimeUs?}, `pulse` {amplitude, widthUs, lobeRatio, rampUs}. Transpose, tempo, mutes/solos and loop are per song, not in profiles.
 - Per song (keyed by file hash): profile used, channel mutes/solos, transpose, tempo, loop. Restored when the song is opened again.
 
 ## 4. Developer options
