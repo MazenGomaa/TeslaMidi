@@ -1,0 +1,121 @@
+/// Per-song settings (music-and-profiles.md §3): restored when the same file
+/// is opened again, keyed by a hash of its bytes.
+library;
+
+import 'dart:typed_data';
+
+import 'profile/profile.dart';
+import 'synth/music_settings.dart';
+
+enum RepeatMode { off, song, ab }
+
+class SongSettings {
+  /// Profile used last time (store id), or null for the default.
+  final String? profileId;
+  final int transpose;
+
+  /// 0.5–2.0.
+  final double tempo;
+  final Set<int> muted;
+  final Set<int> solo;
+  final RepeatMode repeat;
+
+  /// A–B loop points in song seconds (at tempo 100 %).
+  final double? loopA;
+  final double? loopB;
+
+  const SongSettings({
+    this.profileId,
+    this.transpose = 0,
+    this.tempo = 1.0,
+    this.muted = const {9},
+    this.solo = const {},
+    this.repeat = RepeatMode.off,
+    this.loopA,
+    this.loopB,
+  });
+
+  SongSettings copyWith({
+    String? profileId,
+    int? transpose,
+    double? tempo,
+    Set<int>? muted,
+    Set<int>? solo,
+    RepeatMode? repeat,
+    double? loopA,
+    double? loopB,
+  }) => SongSettings(
+    profileId: profileId ?? this.profileId,
+    transpose: transpose ?? this.transpose,
+    tempo: tempo ?? this.tempo,
+    muted: muted ?? this.muted,
+    solo: solo ?? this.solo,
+    repeat: repeat ?? this.repeat,
+    loopA: loopA ?? this.loopA,
+    loopB: loopB ?? this.loopB,
+  );
+
+  /// The profile's music settings with this song's settings applied.
+  MusicSettings applyTo(Profile profile) => profile.music.copyWith(
+    transpose: transpose,
+    tempo: tempo,
+    mutedChannels: muted,
+    soloChannels: solo,
+  );
+
+  Map<String, Object?> toJson() => {
+    if (profileId != null) 'profile': profileId,
+    'transpose': transpose,
+    'tempo': tempo,
+    'muted': muted.toList()..sort(),
+    'solo': solo.toList()..sort(),
+    'repeat': repeat.name,
+    if (loopA != null) 'loopA': loopA,
+    if (loopB != null) 'loopB': loopB,
+  };
+
+  /// Lenient: out-of-range or missing values fall back to defaults/clamps.
+  factory SongSettings.fromJson(Map<String, Object?> j) {
+    Set<int> channels(Object? v) => v is List
+        ? v.whereType<int>().where((c) => c >= 0 && c < 16).toSet()
+        : const {};
+    double? pos(Object? v) =>
+        v is num && v.isFinite && v >= 0 ? v.toDouble() : null;
+    final t = j['transpose'];
+    final tempo = j['tempo'];
+    return SongSettings(
+      profileId: j['profile'] is String ? j['profile']! as String : null,
+      transpose: t is int
+          ? t.clamp(-MusicSettings.maxTranspose, MusicSettings.maxTranspose)
+          : 0,
+      tempo: tempo is num
+          ? tempo.toDouble().clamp(
+              MusicSettings.minTempo,
+              MusicSettings.maxTempo,
+            )
+          : 1.0,
+      muted: j.containsKey('muted') ? channels(j['muted']) : const {9},
+      solo: channels(j['solo']),
+      repeat: RepeatMode.values.firstWhere(
+        (r) => r.name == j['repeat'],
+        orElse: () => RepeatMode.off,
+      ),
+      loopA: pos(j['loopA']),
+      loopB: pos(j['loopB']),
+    );
+  }
+}
+
+/// FNV-1a 64-bit hash of the file bytes, as 16 hex digits. Not
+/// cryptographic; only identifies a file to restore its settings.
+String songKey(Uint8List bytes) {
+  var h = 0xcbf29ce484222325;
+  for (final b in bytes) {
+    h ^= b;
+    h *= 0x100000001b3; // wraps mod 2^64 on the Dart VM
+  }
+  // Two 32-bit halves: a negative 64-bit int has no unsigned form in Dart.
+  final hi = (h >> 32) & 0xFFFFFFFF, lo = h & 0xFFFFFFFF;
+  return hi.toRadixString(16).padLeft(8, '0') +
+      lo.toRadixString(16).padLeft(8, '0');
+}
