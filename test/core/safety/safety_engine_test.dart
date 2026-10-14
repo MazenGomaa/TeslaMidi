@@ -169,10 +169,34 @@ void main() {
       expect(() => e.offer(1), throwsArgumentError);
     });
 
-    test('bucket smaller than one pulse passes nothing (open item Q-S2)', () {
-      const s = SafetySettings(maxBps: 10, allowance: 0.005); // 0.05 pulses
-      final r = runSafety([for (var i = 0; i < 100; i++) ev(i * 0.2)], s);
-      expect(r.accepted, isEmpty);
+    test('bucket is at least one pulse (Q-S2): low limits still play, '
+        'at their average rate', () {
+      const s = SafetySettings(maxBps: 10, allowance: 0.005); // 0.05 → 1
+      expect(s.bucketSize, 1);
+      // 5 pulses/s: below the limit, all pass.
+      final slow = runSafety([for (var i = 0; i < 100; i++) ev(i * 0.2)], s);
+      expect(slow.accepted, hasLength(100));
+      // 1000 pulses/s for 10 s: limited to ≈ 10/s (+ the one-pulse bucket).
+      // (Input every 1 ms, so waiting for the next event costs ≤ 1 ms.)
+      final fast = runSafety([
+        for (var i = 0; i < 10000; i++) ev(i * 0.001),
+      ], s);
+      expect(fast.accepted.length, inInclusiveRange(98, 101));
+      // Default stays 8 (no change for normal settings).
+      expect(const SafetySettings().bucketSize, closeTo(8, 1e-12));
+    });
+
+    test('duty bucket holds at least one on-time (Q-S2)', () {
+      // 0.5 % × 5 ms = 25 µs < 180 µs on-time → 180 µs.
+      const s = SafetySettings(
+        maxDuty: 0.005,
+        allowance: 0.005,
+        onTime: 180e-6,
+      );
+      expect(s.dutyBucketSize, 180e-6);
+      // 0.5 % at 180 µs → 27.8 bursts/s on average.
+      final r = runSafety([for (var i = 0; i < 10000; i++) ev(i * 0.001)], s);
+      expect(r.accepted.length / 10, closeTo(27.8, 1));
     });
 
     test('duty bucket limits on-time when on-time is set', () {

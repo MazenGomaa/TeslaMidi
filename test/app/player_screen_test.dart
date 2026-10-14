@@ -73,7 +73,7 @@ void main() {
     await tester.tap(find.byKey(const Key('stop')));
     await tester.pump();
     expect(out.running, isFalse);
-    expect(find.text('Disarmed'), findsOneWidget);
+    expect(find.text('ARMED'), findsOneWidget); // Stop does not disarm (Q-S6)
     expect(find.text('Stopped.'), findsOneWidget);
     player.dispose();
   });

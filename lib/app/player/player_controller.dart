@@ -112,7 +112,7 @@ class PlayerController extends ChangeNotifier {
   }
 
   Future<void> load(String name, Uint8List bytes) async {
-    await stop(disarmReason: null);
+    await stop(byUser: false);
     state = PlayerState.loading;
     songName = name;
     message = null;
@@ -228,16 +228,16 @@ class PlayerController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Stop: exact zero at once, back to the start, and disarm
-  /// (decision pending Q-S6: Stop also disarms).
-  Future<void> stop({String? disarmReason = 'Stopped.'}) async {
+  /// Stop: exact zero at once and back to the start. Stays armed (user
+  /// decision Q-S6, 2026-10-14); disarming is the Arm switch's job.
+  Future<void> stop({bool byUser = true}) async {
     await _endSegment();
     if (state == PlayerState.paused || state == PlayerState.playing) {
       state = PlayerState.ready;
     }
     position = 0;
     _base = PlaybackStats.zero;
-    if (disarmReason != null) await arm.disarm(disarmReason);
+    if (byUser) message = 'Stopped.';
     notifyListeners();
   }
 
@@ -262,17 +262,19 @@ class PlayerController extends ChangeNotifier {
       case OutputEvent.deviceChange:
         await _halt('Stopped: the audio output device changed.');
       case OutputEvent.noisy:
-        await _halt('Stopped: audio output disconnected.');
+        // safety-engine.md §4: stop (not disarm). A Bluetooth disconnect also
+        // raises deviceChange, which disarms.
+        await _halt('Stopped: audio output disconnected.', disarm: false);
       case OutputEvent.fileOpened:
         if (state != PlayerState.playing) await openIncoming();
     }
   }
 
-  Future<void> _halt(String reason) async {
+  Future<void> _halt(String reason, {bool disarm = true}) async {
     await _endSegment();
     if (state == PlayerState.playing) state = PlayerState.paused;
     message = reason;
-    await arm.disarm(reason);
+    if (disarm) await arm.disarm(reason);
     notifyListeners();
   }
 

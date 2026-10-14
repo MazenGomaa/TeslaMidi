@@ -12,7 +12,8 @@
 
 **Safety engine** (property tests over random event streams and random valid settings; invariants from `safety-engine.md` §6):
 - BPS bound in every window; minimum gap never violated.
-- With on-time set: duty bound over any window ≥ the burst allowance.
+- With on-time set: duty bound over any window ≥ the burst allowance (`Max duty × window + duty-bucket size + one on-time`).
+- Buckets never smaller than one pulse / one on-time.
 - Accepted pulse times are unchanged input times (dropped, never shifted).
 - Deterministic.
 - Hard ranges clamp on profile load/import; minimum gap is raised to `P + S` when needed.
@@ -25,6 +26,8 @@
   - after a **codec-like low-pass** (linear-phase FIR, cutoff ≈ 16 kHz, so it rings like a lossy codec), for T from 10 % to 50 %.
   - Use H = T (lower trip at bias), as in the source project's interrupter (UNVERIFIED, `hardware.md`).
 - Fractional edge: for a note between whole-sample periods, the mean interval between rendered edges matches the note period to within 1 µs over a long run.
+- Fractional edge, per edge: after the codec-like low-pass, every edge is within 2 µs of its event time (the mean-interval check alone also passes with whole-sample edges).
+- Output polarity: inverted output is the exact negation (silence stays +0.0); inverted output through an inverting receiver fires once per pulse at the event time.
 - Mono: both channels identical.
 
 **Architecture**

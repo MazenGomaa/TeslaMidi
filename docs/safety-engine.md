@@ -7,15 +7,15 @@ All limits act on **pulse events** before audio is rendered, in every mode: file
 | Rule | Where set | Default | Hard range |
 |---|---|---|---|
 | **Max BPS** (average bursts per second) | normal UI | 400 | 10–2000 |
-| **Burst allowance** (how long the average may be exceeded; token-bucket size) | normal UI | 20 ms | 5–100 ms |
+| **Burst allowance** (token-bucket size, expressed as time at Max BPS) | normal UI | 20 ms | 5–100 ms |
 | **Minimum gap** between burst starts | normal UI | **0.6 ms** | **0.3–20 ms**, and ≥ pulse length P + settle margin S (§2) |
 | Max duty % (only when on-time is set) | dev options | 5 % | 0.5–10 % |
 
 Hard ranges are enforced in the core, not only in the UI: values outside them are clamped when a profile is loaded or imported, and the clamp is reported.
 
 ## 2. Rules
-- **Token bucket (BPS).** Tokens refill at Max BPS. The bucket holds `MaxBPS × allowance` pulses (default 400 × 20 ms = 8). A pulse that finds no token is **dropped**, never delayed (delaying shifts timing and makes noise).
-- **Duty bucket (only when on-time is set).** A second bucket counts on-time against Max duty with the same allowance window. A pulse must pass **both** buckets; the stricter wins.
+- **Token bucket (BPS).** Tokens refill at Max BPS. The bucket holds `max(1, MaxBPS × allowance)` pulses (default 400 × 20 ms = 8; never less than one pulse, so low limits still play, approved 2026-10-14). Burst allowance is the bucket size, not a duration: at the peak rate the default bucket empties in ≈ 6 ms. A pulse that finds no token is **dropped**, never delayed (delaying shifts timing and makes noise).
+- **Duty bucket (only when on-time is set).** A second bucket counts on-time against Max duty with the same allowance window; it holds `max(on-time, Max duty × allowance)`. A pulse must pass **both** buckets; the stricter wins.
 - **Minimum gap.** A pulse closer than the gap to the previous **accepted** pulse is dropped. Events in the same sample were already merged into one (`signal-design.md` §2).
 - **Gap vs. pulse length.** The minimum gap must be ≥ `P + S` (pulse length + 50 µs settle margin; default 450 + 50 = 500 µs), so rendered pulses never overlap. The profile editor shows an error and won't save a profile that breaks this; the core raises the gap to `P + S` as a backstop and reports it.
 - **Gap vs. on-time.** The gap must stay above the longest on-time an interrupter can make (fixed-burst kits: up to ≈ 250 µs), plus margin. That's why the floor is 0.3 ms.
@@ -34,7 +34,7 @@ Hard ranges are enforced in the core, not only in the UI: values outside them ar
   - on output-device change (Bluetooth device connected/disconnected/switched, wired adapter plugged/unplugged);
   - on audio-focus loss of any kind (`signal-design.md` §6);
   - after 10 min with no output.
-- **Stop.** A large, always-visible Stop button. Also stop on `ACTION_AUDIO_BECOMING_NOISY` (headphones / Bluetooth disconnect). Stopping outputs exact zero immediately (no fade).
+- **Stop.** A large, always-visible Stop button. Also stop on `ACTION_AUDIO_BECOMING_NOISY` (headphones / Bluetooth disconnect). Stopping outputs exact zero immediately (no fade). **Stop does not disarm** (user decision 2026-10-14); neither does `BECOMING_NOISY` (a Bluetooth disconnect also raises an output-device change, which disarms).
 - **Start silence.** 0.5 s of exact zero before any song, and after a seek or resume. After at least one burst allowance of silence the buckets start full.
 - **Defaults are conservative and apply to every new install.** Imported profiles go through the same clamping.
 
@@ -45,7 +45,7 @@ Shown in the player and live screens: pulses sent, dropped by gap, dropped by li
 For any input event stream and any valid settings:
 1. Accepted pulses in any window of length t ≤ `MaxBPS × t + bucket size` (+1 for boundary rounding).
 2. No two accepted pulses are closer than the minimum gap.
-3. With on-time set: total on-time over any window ≥ the burst allowance ≤ `Max duty × window` (+ one on-time).
+3. With on-time set: total on-time over any window ≥ the burst allowance ≤ `Max duty × window + duty-bucket size` (+ one on-time). (Corrected 2026-10-14: a token bucket can exceed the average by its size, as in invariant 1.)
 4. Accepted pulse times equal their input event times exactly (dropped, never shifted).
 5. The engine is deterministic: the same input and settings give the same output.
 

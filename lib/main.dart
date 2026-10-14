@@ -61,7 +61,9 @@ class _TeslaMidiAppState extends State<TeslaMidiApp>
     // Background playback needs the foreground service (M3). Until then, stop
     // and disarm when the app is detached.
     if (state == AppLifecycleState.detached) {
-      unawaited(player.stop(disarmReason: 'App closed.'));
+      unawaited(
+        player.stop(byUser: false).then((_) => arm.disarm('App closed.')),
+      );
     }
   }
 

@@ -47,12 +47,20 @@ class SafetySettings {
     this.onTime,
   });
 
-  /// Token-bucket size in pulses: MaxBPS × allowance (default 8).
-  /// Open item Q-S2: this can be below 1, which lets no pulse through.
-  double get bucketSize => maxBps * allowance;
+  /// Token-bucket size in pulses: max(1, MaxBPS × allowance) (default 8).
+  /// At least one pulse, so low limits still play (user decision Q-S2).
+  double get bucketSize {
+    final b = maxBps * allowance;
+    return b < 1 ? 1 : b;
+  }
 
-  /// Duty-bucket size in seconds of on-time: Max duty × allowance.
-  double get dutyBucketSize => maxDuty * allowance;
+  /// Duty-bucket size in seconds of on-time: max(on-time, Max duty ×
+  /// allowance), so at least one burst fits (user decision Q-S2).
+  double get dutyBucketSize {
+    final b = maxDuty * allowance;
+    final t = onTime;
+    return t != null && b < t ? t : b;
+  }
 
   /// Highest possible instantaneous rate: 1 / minimum gap.
   double get peakRate => 1 / minGap;
