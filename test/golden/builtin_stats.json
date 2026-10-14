@@ -1,0 +1,128 @@
+{
+  "scale × Bring-up": {
+    "events": 3170,
+    "sent": 3170,
+    "droppedGap": 0,
+    "droppedLimit": 0
+  },
+  "scale × Small SSTC": {
+    "events": 3708,
+    "sent": 3708,
+    "droppedGap": 0,
+    "droppedLimit": 0
+  },
+  "scale × Small DRSSTC": {
+    "events": 3708,
+    "sent": 3708,
+    "droppedGap": 0,
+    "droppedLimit": 0
+  },
+  "scale × Medium DRSSTC": {
+    "events": 3708,
+    "sent": 3706,
+    "droppedGap": 0,
+    "droppedLimit": 2
+  },
+  "scale × Chords (careful)": {
+    "events": 3708,
+    "sent": 3708,
+    "droppedGap": 0,
+    "droppedLimit": 0
+  },
+  "scale × KB0032 DRSSTC": {
+    "events": 3170,
+    "sent": 3170,
+    "droppedGap": 0,
+    "droppedLimit": 0
+  },
+  "scale × KB0032 DRSSTC duet": {
+    "events": 3170,
+    "sent": 3170,
+    "droppedGap": 0,
+    "droppedLimit": 0
+  },
+  "melody_bass × Bring-up": {
+    "events": 4755,
+    "sent": 4753,
+    "droppedGap": 2,
+    "droppedLimit": 0
+  },
+  "melody_bass × Small SSTC": {
+    "events": 5518,
+    "sent": 5516,
+    "droppedGap": 2,
+    "droppedLimit": 0
+  },
+  "melody_bass × Small DRSSTC": {
+    "events": 6472,
+    "sent": 6040,
+    "droppedGap": 432,
+    "droppedLimit": 0
+  },
+  "melody_bass × Medium DRSSTC": {
+    "events": 6472,
+    "sent": 6004,
+    "droppedGap": 429,
+    "droppedLimit": 39
+  },
+  "melody_bass × Chords (careful)": {
+    "events": 6472,
+    "sent": 6040,
+    "droppedGap": 432,
+    "droppedLimit": 0
+  },
+  "melody_bass × KB0032 DRSSTC": {
+    "events": 4755,
+    "sent": 4755,
+    "droppedGap": 0,
+    "droppedLimit": 0
+  },
+  "melody_bass × KB0032 DRSSTC duet": {
+    "events": 5709,
+    "sent": 5261,
+    "droppedGap": 298,
+    "droppedLimit": 150
+  },
+  "chords × Bring-up": {
+    "events": 4984,
+    "sent": 4984,
+    "droppedGap": 0,
+    "droppedLimit": 0
+  },
+  "chords × Small SSTC": {
+    "events": 4984,
+    "sent": 4984,
+    "droppedGap": 0,
+    "droppedLimit": 0
+  },
+  "chords × Small DRSSTC": {
+    "events": 8286,
+    "sent": 6954,
+    "droppedGap": 1332,
+    "droppedLimit": 0
+  },
+  "chords × Medium DRSSTC": {
+    "events": 8286,
+    "sent": 6834,
+    "droppedGap": 1330,
+    "droppedLimit": 122
+  },
+  "chords × Chords (careful)": {
+    "events": 12332,
+    "sent": 9066,
+    "droppedGap": 3266,
+    "droppedLimit": 0
+  },
+  "chords × KB0032 DRSSTC": {
+    "events": 4984,
+    "sent": 4984,
+    "droppedGap": 0,
+    "droppedLimit": 0
+  },
+  "chords × KB0032 DRSSTC duet": {
+    "events": 8286,
+    "sent": 6154,
+    "droppedGap": 1092,
+    "droppedLimit": 1040
+  }
+}
