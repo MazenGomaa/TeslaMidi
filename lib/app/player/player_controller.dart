@@ -1,0 +1,274 @@
+import 'dart:async';
+import 'dart:isolate';
+import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart';
+
+import '../../core/midi/midi_song.dart';
+import '../../core/midi/smf_parser.dart';
+import '../../core/profile/builtin_profiles.dart';
+import '../../core/profile/profile.dart';
+import '../../core/render/pulse_renderer.dart';
+import '../../core/safety/safety_settings.dart';
+import '../../core/song_render.dart';
+import '../output/arm_controller.dart';
+import '../output/audio_output.dart';
+
+enum PlayerState { empty, loading, ready, playing, paused }
+
+/// File player: event pass on load, a RenderPlan per play/resume, PCM chunks
+/// fed to the output a little ahead of the play head.
+class PlayerController extends ChangeNotifier {
+  /// Frames per write (≈ 0.1 s at 48 kHz).
+  static const int chunkFrames = 4800;
+  static const Duration pollInterval = Duration(milliseconds: 100);
+
+  final AudioOutput output;
+  final FileSource files;
+  final ArmController arm;
+  final Future<T> Function<T>(T Function() work) _compute;
+
+  PlayerController({
+    required this.output,
+    required this.files,
+    required this.arm,
+    Future<T> Function<T>(T Function() work)? compute,
+  }) : _compute = compute ?? _isolateRun {
+    _eventSub = output.events.listen(_onOutputEvent);
+  }
+
+  static Future<T> _isolateRun<T>(T Function() work) => Isolate.run(work);
+
+  late final StreamSubscription<OutputEvent> _eventSub;
+  Timer? _poll;
+  int _session = 0;
+
+  PlayerState state = PlayerState.empty;
+  String? songName;
+  String? message;
+  MidiSong? _song;
+  EventPass? _pass;
+  int? _sampleRate;
+
+  List<Profile> get profiles =>
+      builtInProfiles.where((p) => p.supportedNow).toList();
+  late Profile profile = profiles.first;
+
+  RenderPlan? _plan;
+  PcmChunker? _chunker;
+  bool _allWritten = false;
+
+  /// Song position (seconds) and duration.
+  double position = 0;
+  double get duration => _song?.duration ?? 0;
+
+  /// Counters from earlier play segments (before a pause) plus the current one.
+  PlaybackStats _base = PlaybackStats.zero;
+  PlaybackStats stats = PlaybackStats.zero;
+
+  SafetySettings get safety => profile.effectiveSafety().settings;
+  List<String> get safetyNotes => profile.effectiveSafety().notes;
+
+  // ---- loading ----
+
+  Future<void> openPicked() async {
+    try {
+      final f = await files.pick();
+      if (f != null) await load(f.name, f.bytes);
+    } on FileReadException catch (e) {
+      _fail(e.message);
+    }
+  }
+
+  Future<void> openIncoming() async {
+    try {
+      final f = await files.takeIncoming();
+      if (f != null) await load(f.name, f.bytes);
+    } on FileReadException catch (e) {
+      _fail(e.message);
+    }
+  }
+
+  Future<void> load(String name, Uint8List bytes) async {
+    await stop(disarmReason: null);
+    state = PlayerState.loading;
+    songName = name;
+    message = null;
+    notifyListeners();
+    try {
+      final rate = _sampleRate ??= await output.nativeSampleRate();
+      final p = profile;
+      final result = await _compute(() {
+        final song = parseMidi(bytes);
+        return (song, EventPass.run(song, p, rate));
+      });
+      _song = result.$1;
+      _pass = result.$2;
+      position = 0;
+      _base = PlaybackStats.zero;
+      stats = PlaybackStats.zero;
+      state = PlayerState.ready;
+      if (_song!.notes.isEmpty) message = 'This file has no notes.';
+    } on MidiParseException catch (e) {
+      _song = null;
+      _pass = null;
+      _fail(e.message);
+      return;
+    }
+    notifyListeners();
+  }
+
+  Future<void> selectProfile(Profile p) async {
+    if (state == PlayerState.playing || state == PlayerState.loading) return;
+    profile = p;
+    final song = _song;
+    if (song != null) {
+      final rate = _sampleRate!;
+      _pass = await _compute(() => EventPass.run(song, p, rate));
+    }
+    notifyListeners();
+  }
+
+  // ---- transport ----
+
+  bool get canPlay =>
+      arm.armed &&
+      (state == PlayerState.ready || state == PlayerState.paused) &&
+      (_pass?.events.isNotEmpty ?? false);
+
+  Future<void> play() async {
+    if (!canPlay) return;
+    final pass = _pass!;
+    final rate = _sampleRate!;
+    final plan = RenderPlan.from(pass, safety, songStart: position);
+    final chunker = PcmChunker(plan, PulseRenderer(profile.shape, rate));
+    final started = await output.start(rate);
+    if (started != StartResult.ok) {
+      message = started == StartResult.noFocus
+          ? 'Another app has the audio focus. Close it and try again.'
+          : 'Not armed.';
+      notifyListeners();
+      return;
+    }
+    final session = ++_session;
+    _plan = plan;
+    _chunker = chunker;
+    _allWritten = false;
+    state = PlayerState.playing;
+    message = null;
+    arm.outputActive = true;
+    notifyListeners();
+    _poll = Timer.periodic(pollInterval, (_) => _tick(session));
+    unawaited(_feed(session));
+  }
+
+  Future<void> _feed(int session) async {
+    final chunker = _chunker!;
+    var frame = 0;
+    while (session == _session && frame < chunker.totalFrames) {
+      if (!arm.armed) return;
+      final data = chunker.chunk(frame, chunkFrames);
+      final ok = await output.write(data);
+      if (!ok || session != _session) return;
+      frame += data.length ~/ 2;
+    }
+    if (session == _session) _allWritten = true;
+  }
+
+  Future<void> _tick(int session) async {
+    if (session != _session) return;
+    final frames = await output.playbackFrames();
+    if (session != _session) return;
+    final plan = _plan!;
+    final outTime = frames / _sampleRate!;
+    final s = plan.statsAt(outTime);
+    stats = _sum(_base, s);
+    position = plan.songTimeAt(outTime).clamp(0, duration).toDouble();
+    arm.markOutput();
+    if (_allWritten && frames >= _chunker!.totalFrames) {
+      await _endSegment();
+      position = 0;
+      state = PlayerState.ready;
+      message = 'Finished.';
+    }
+    notifyListeners();
+  }
+
+  /// Pause: stop output at once and remember the song position. Resume
+  /// starts with 0.5 s of silence and full buckets (RenderPlan).
+  Future<void> pause() async {
+    if (state != PlayerState.playing) return;
+    await _endSegment();
+    state = PlayerState.paused;
+    notifyListeners();
+  }
+
+  /// Stop: exact zero at once, back to the start, and disarm
+  /// (decision pending Q-S6: Stop also disarms).
+  Future<void> stop({String? disarmReason = 'Stopped.'}) async {
+    await _endSegment();
+    if (state == PlayerState.paused || state == PlayerState.playing) {
+      state = PlayerState.ready;
+    }
+    position = 0;
+    _base = PlaybackStats.zero;
+    if (disarmReason != null) await arm.disarm(disarmReason);
+    notifyListeners();
+  }
+
+  Future<void> _endSegment() async {
+    _session++;
+    _poll?.cancel();
+    _poll = null;
+    arm.outputActive = false;
+    await output.stop();
+    final plan = _plan;
+    if (plan != null) {
+      _base = stats;
+      _plan = null;
+      _chunker = null;
+    }
+  }
+
+  Future<void> _onOutputEvent(OutputEvent e) async {
+    switch (e) {
+      case OutputEvent.focusLoss:
+        await _halt('Stopped: another app took the audio focus.');
+      case OutputEvent.deviceChange:
+        await _halt('Stopped: the audio output device changed.');
+      case OutputEvent.noisy:
+        await _halt('Stopped: audio output disconnected.');
+      case OutputEvent.fileOpened:
+        if (state != PlayerState.playing) await openIncoming();
+    }
+  }
+
+  Future<void> _halt(String reason) async {
+    await _endSegment();
+    if (state == PlayerState.playing) state = PlayerState.paused;
+    message = reason;
+    await arm.disarm(reason);
+    notifyListeners();
+  }
+
+  void _fail(String text) {
+    state = _song == null ? PlayerState.empty : PlayerState.ready;
+    message = text;
+    notifyListeners();
+  }
+
+  static PlaybackStats _sum(PlaybackStats a, PlaybackStats b) => PlaybackStats(
+    sent: a.sent + b.sent,
+    droppedGap: a.droppedGap + b.droppedGap,
+    droppedLimit: a.droppedLimit + b.droppedLimit,
+    bps: b.bps,
+  );
+
+  @override
+  void dispose() {
+    _session++;
+    _poll?.cancel();
+    unawaited(_eventSub.cancel());
+    super.dispose();
+  }
+}

@@ -1,0 +1,135 @@
+package com.pcbnchill.teslamidi
+
+import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioManager
+import android.media.AudioTrack
+import java.util.concurrent.Executors
+
+/**
+ * Streams interleaved stereo float PCM to one AudioTrack.
+ *
+ * Safety: [stopNow] silences output immediately (pause + flush + release) and
+ * invalidates every pending write. Writes are refused while not armed. The
+ * writer thread uses non-blocking writes under [lock], so a stop from the
+ * main thread never waits on a blocked write.
+ */
+class PcmOutput(private val context: Context) {
+    private val lock = Any()
+    private val writer = Executors.newSingleThreadExecutor()
+    private var track: AudioTrack? = null
+
+    @Volatile
+    var armed = false
+        private set
+
+    /** Incremented on every stop; writes from an older generation are dropped. */
+    @Volatile
+    private var generation = 0
+
+    fun nativeSampleRate(): Int {
+        val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        // UNVERIFIED per device: some report 44100, most 48000.
+        return am.getProperty(AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE)?.toIntOrNull() ?: 48000
+    }
+
+    fun setArmed(value: Boolean) {
+        if (!value) stopNow()
+        armed = value
+    }
+
+    /** Opens a stream at [sampleRate]. Returns false when not armed. */
+    fun start(sampleRate: Int): Boolean {
+        synchronized(lock) {
+            if (!armed) return false
+            releaseLocked()
+            val minBytes = AudioTrack.getMinBufferSize(
+                sampleRate,
+                AudioFormat.CHANNEL_OUT_STEREO,
+                AudioFormat.ENCODING_PCM_FLOAT,
+            )
+            // About 0.25 s of buffer: enough against jitter, short for Stop.
+            val wanted = sampleRate / 4 * 2 * 4
+            val t = AudioTrack.Builder()
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .build(),
+                )
+                .setAudioFormat(
+                    AudioFormat.Builder()
+                        .setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
+                        .setSampleRate(sampleRate)
+                        .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
+                        .build(),
+                )
+                .setTransferMode(AudioTrack.MODE_STREAM)
+                .setBufferSizeInBytes(maxOf(minBytes, wanted))
+                .build()
+            t.play()
+            track = t
+            return true
+        }
+    }
+
+    /**
+     * Queues [data] (interleaved stereo). [done] gets true when fully written,
+     * false when refused or cut off by a stop. Called back on the writer thread.
+     */
+    fun write(data: FloatArray, done: (Boolean) -> Unit) {
+        val gen = generation
+        writer.execute {
+            var offset = 0
+            var ok = true
+            while (offset < data.size) {
+                var wrote: Int
+                synchronized(lock) {
+                    val t = track
+                    if (!armed || gen != generation || t == null) {
+                        ok = false
+                        wrote = -1
+                    } else {
+                        wrote = t.write(data, offset, data.size - offset, AudioTrack.WRITE_NON_BLOCKING)
+                    }
+                }
+                if (!ok || wrote < 0) {
+                    ok = false
+                    break
+                }
+                offset += wrote
+                if (wrote == 0) Thread.sleep(5)
+            }
+            done(ok)
+        }
+    }
+
+    /** Frames played since start (wraps after ~24 h at 48 kHz). */
+    fun playbackFrames(): Long {
+        synchronized(lock) {
+            val t = track ?: return 0
+            return t.playbackHeadPosition.toLong() and 0xFFFFFFFFL
+        }
+    }
+
+    /** Stops output at once: no fade, buffered audio is discarded. */
+    fun stopNow() {
+        synchronized(lock) {
+            generation++
+            releaseLocked()
+        }
+    }
+
+    private fun releaseLocked() {
+        val t = track ?: return
+        track = null
+        try {
+            t.pause()
+            t.flush()
+            t.stop()
+        } catch (_: IllegalStateException) {
+        }
+        t.release()
+    }
+}

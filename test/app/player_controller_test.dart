@@ -1,0 +1,219 @@
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tesla_midi/app/output/arm_controller.dart';
+import 'package:tesla_midi/app/output/audio_output.dart';
+import 'package:tesla_midi/app/player/player_controller.dart';
+
+import '../support/midi_builder.dart';
+
+/// Fake native side: mirrors the native arm gate and records writes.
+class FakeOutput implements AudioOutput {
+  final events$ = StreamController<OutputEvent>.broadcast();
+  bool nativeArmed = false;
+  bool running = false;
+  bool focusAvailable = true;
+  int writtenFrames = 0;
+  int playedFrames = 0;
+  final writesWhileDisarmed = <int>[];
+  int stops = 0;
+  Completer<void>? gate; // when set, write() waits on it (back-pressure)
+
+  @override
+  Future<int> nativeSampleRate() async => 48000;
+
+  @override
+  Future<void> setArmed(bool armed) async {
+    if (!armed) await stop();
+    nativeArmed = armed;
+  }
+
+  @override
+  Future<StartResult> start(int sampleRate) async {
+    if (!nativeArmed) return StartResult.notArmed;
+    if (!focusAvailable) return StartResult.noFocus;
+    running = true;
+    playedFrames = 0;
+    return StartResult.ok;
+  }
+
+  @override
+  Future<bool> write(Float32List data) async {
+    if (gate != null) await gate!.future;
+    if (!nativeArmed || !running) {
+      writesWhileDisarmed.add(data.length);
+      return false;
+    }
+    writtenFrames += data.length ~/ 2;
+    return true;
+  }
+
+  @override
+  Future<int> playbackFrames() async => playedFrames;
+
+  @override
+  Future<void> stop() async {
+    running = false;
+    stops++;
+  }
+
+  @override
+  Stream<OutputEvent> get events => events$.stream;
+}
+
+class FakeFiles implements FileSource {
+  PickedFile? next;
+  @override
+  Future<PickedFile?> pick() async => next;
+  @override
+  Future<PickedFile?> takeIncoming() async => next;
+}
+
+Uint8List twoSecondSong() => smf(
+  format: 0,
+  division: 480,
+  tracks: [
+    (TrackBuilder()
+          ..noteOn(0, 0, 57, 100)
+          ..noteOff(480 * 4, 0, 57))
+        .build(),
+  ],
+);
+
+Future<T> inline<T>(T Function() f) async => f();
+
+void main() {
+  late FakeOutput out;
+  late ArmController arm;
+  late PlayerController player;
+  var now = DateTime(2026, 10, 14, 12);
+
+  setUp(() {
+    now = DateTime(2026, 10, 14, 12);
+    out = FakeOutput();
+    arm = ArmController(out, clock: () => now);
+    player = PlayerController(
+      output: out,
+      files: FakeFiles(),
+      arm: arm,
+      compute: inline,
+    );
+  });
+
+  tearDown(() => player.dispose());
+
+  test('disarmed on start; play does nothing until armed', () async {
+    expect(arm.armed, isFalse);
+    await player.load('song.mid', twoSecondSong());
+    expect(player.state, PlayerState.ready);
+    expect(player.canPlay, isFalse);
+    await player.play();
+    expect(out.running, isFalse);
+    expect(out.writtenFrames, 0);
+
+    await arm.arm();
+    expect(out.nativeArmed, isTrue);
+    await player.play();
+    await pumpEventQueue();
+    expect(player.state, PlayerState.playing);
+    expect(out.writtenFrames, greaterThan(0));
+  });
+
+  test('Stop: output stops at once, position resets, disarms (Q-S6)', () async {
+    await player.load('song.mid', twoSecondSong());
+    await arm.arm();
+    await player.play();
+    await pumpEventQueue();
+    await player.stop();
+    expect(out.running, isFalse);
+    expect(arm.armed, isFalse);
+    expect(out.nativeArmed, isFalse);
+    expect(player.position, 0);
+    expect(player.state, PlayerState.ready);
+  });
+
+  for (final e in [
+    OutputEvent.focusLoss,
+    OutputEvent.deviceChange,
+    OutputEvent.noisy,
+  ]) {
+    test('$e stops output and disarms; nothing is written after', () async {
+      await player.load('song.mid', twoSecondSong());
+      await arm.arm();
+      out.gate = Completer(); // hold the next write in flight
+      await player.play();
+      await pumpEventQueue();
+      out.events$.add(e);
+      await pumpEventQueue();
+      expect(out.running, isFalse);
+      expect(arm.armed, isFalse);
+      expect(arm.disarmReason, isNotNull);
+      expect(player.message, startsWith('Stopped'));
+      final before = out.writtenFrames;
+      out.gate!.complete(); // the in-flight write is refused
+      out.gate = null;
+      await pumpEventQueue();
+      expect(out.writtenFrames, before);
+      expect(player.canPlay, isFalse);
+    });
+  }
+
+  test('no audio focus: playback does not start', () async {
+    await player.load('song.mid', twoSecondSong());
+    await arm.arm();
+    out.focusAvailable = false;
+    await player.play();
+    expect(player.state, PlayerState.ready);
+    expect(player.message, contains('audio focus'));
+    expect(out.writtenFrames, 0);
+  });
+
+  test('idle: disarm after 10 minutes without output', () async {
+    await arm.arm();
+    now = now.add(const Duration(minutes: 9, seconds: 59));
+    await arm.checkIdle();
+    expect(arm.armed, isTrue);
+    now = now.add(const Duration(seconds: 1));
+    await arm.checkIdle();
+    expect(arm.armed, isFalse);
+    expect(out.nativeArmed, isFalse);
+  });
+
+  test('idle timer does not fire while output is running', () async {
+    await arm.arm();
+    arm.outputActive = true;
+    now = now.add(const Duration(minutes: 30));
+    await arm.checkIdle();
+    expect(arm.armed, isTrue);
+    arm.outputActive = false;
+    now = now.add(const Duration(minutes: 9));
+    await arm.checkIdle();
+    expect(arm.armed, isTrue);
+  });
+
+  test('pause then resume restarts output with a new plan', () async {
+    await player.load('song.mid', twoSecondSong());
+    await arm.arm();
+    await player.play();
+    await pumpEventQueue();
+    await player.pause();
+    expect(player.state, PlayerState.paused);
+    expect(out.running, isFalse);
+    expect(arm.armed, isTrue);
+    await player.play();
+    await pumpEventQueue();
+    expect(player.state, PlayerState.playing);
+    expect(out.running, isTrue);
+  });
+
+  test('a malformed file shows a message, no crash', () async {
+    await player.load('bad.mid', Uint8List.fromList([1, 2, 3]));
+    expect(player.state, PlayerState.empty);
+    expect(player.message, contains('not a MIDI file'));
+  });
+
+  test('profile list offers the M1 profiles only', () {
+    expect(player.profiles.map((p) => p.name), ['Bring-up', 'Small SSTC']);
+  });
+}

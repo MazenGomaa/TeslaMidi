@@ -1,0 +1,103 @@
+import 'dart:typed_data';
+
+import 'package:flutter/services.dart';
+
+/// Android events that must stop output (safety-engine.md §4).
+enum OutputEvent { focusLoss, noisy, deviceChange, fileOpened }
+
+enum StartResult { ok, notArmed, noFocus }
+
+/// PCM output. The native side enforces the arm gate too: it refuses writes
+/// while disarmed and silences itself before reporting an [OutputEvent].
+abstract class AudioOutput {
+  Future<int> nativeSampleRate();
+  Future<void> setArmed(bool armed);
+  Future<StartResult> start(int sampleRate);
+
+  /// Writes interleaved stereo frames. Completes when written (the native
+  /// buffer applies back-pressure). False if refused or cut off by a stop.
+  Future<bool> write(Float32List interleavedStereo);
+  Future<int> playbackFrames();
+
+  /// Immediate stop: buffered audio is discarded, no fade.
+  Future<void> stop();
+  Stream<OutputEvent> get events;
+}
+
+class PlatformAudioOutput implements AudioOutput {
+  static const _method = MethodChannel('teslamidi/output');
+  static const _events = EventChannel('teslamidi/output_events');
+
+  @override
+  Future<int> nativeSampleRate() async =>
+      await _method.invokeMethod<int>('nativeSampleRate') ?? 48000;
+
+  @override
+  Future<void> setArmed(bool armed) => _method.invokeMethod('setArmed', armed);
+
+  @override
+  Future<StartResult> start(int sampleRate) async {
+    final r = await _method.invokeMethod<String>('start', sampleRate);
+    return switch (r) {
+      'ok' => StartResult.ok,
+      'noFocus' => StartResult.noFocus,
+      _ => StartResult.notArmed,
+    };
+  }
+
+  @override
+  Future<bool> write(Float32List interleavedStereo) async =>
+      await _method.invokeMethod<bool>('write', interleavedStereo) ?? false;
+
+  @override
+  Future<int> playbackFrames() async =>
+      await _method.invokeMethod<int>('playbackFrames') ?? 0;
+
+  @override
+  Future<void> stop() => _method.invokeMethod('stop');
+
+  @override
+  late final Stream<OutputEvent> events = _events.receiveBroadcastStream().map(
+    (e) => OutputEvent.values.byName(e as String),
+  );
+}
+
+class PickedFile {
+  final String name;
+  final Uint8List bytes;
+  const PickedFile(this.name, this.bytes);
+}
+
+/// System file picker and "open with" (no storage permission).
+abstract class FileSource {
+  /// Null when the user cancelled. Throws [FileReadException] on error.
+  Future<PickedFile?> pick();
+
+  /// A file passed with "open with", if any.
+  Future<PickedFile?> takeIncoming();
+}
+
+class FileReadException implements Exception {
+  final String message;
+  const FileReadException(this.message);
+  @override
+  String toString() => message;
+}
+
+class PlatformFileSource implements FileSource {
+  static const _method = MethodChannel('teslamidi/files');
+
+  @override
+  Future<PickedFile?> pick() => _call('pick');
+
+  @override
+  Future<PickedFile?> takeIncoming() => _call('takeIncoming');
+
+  Future<PickedFile?> _call(String name) async {
+    final r = await _method.invokeMapMethod<String, Object?>(name);
+    if (r == null) return null;
+    final error = r['error'];
+    if (error != null) throw FileReadException(error as String);
+    return PickedFile(r['name'] as String? ?? '', r['bytes']! as Uint8List);
+  }
+}
