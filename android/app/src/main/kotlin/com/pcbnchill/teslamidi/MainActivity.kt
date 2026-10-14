@@ -61,6 +61,14 @@ class MainActivity : FlutterActivity() {
                     output.write(data) { ok -> runOnUiThread { result.success(ok) } }
                 }
                 "playbackFrames" -> result.success(output.playbackFrames())
+                "mediaVolume" -> {
+                    // UNVERIFIED: some phones show 150 fine steps in their UI; the API may report 15.
+                    val am = getSystemService(AUDIO_SERVICE) as android.media.AudioManager
+                    result.success(listOf(
+                        am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC),
+                        am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC),
+                    ))
+                }
                 "stop" -> {
                     output.stopNow()
                     guard.abandonFocus()

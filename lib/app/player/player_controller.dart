@@ -10,8 +10,11 @@ import '../../core/profile/profile.dart';
 import '../../core/render/pulse_renderer.dart';
 import '../../core/safety/safety_settings.dart';
 import '../../core/song_render.dart';
+import '../../core/song_settings.dart';
 import '../output/arm_controller.dart';
 import '../output/audio_output.dart';
+import '../storage/profile_store.dart';
+import '../storage/song_settings_store.dart';
 
 enum PlayerState { empty, loading, ready, playing, paused }
 
@@ -26,6 +29,12 @@ class PlayerController extends ChangeNotifier {
   final FileSource files;
   final ArmController arm;
   final SettingsStore? settings;
+
+  /// User + built-in profiles. Null: built-ins only (tests).
+  final ProfileStore? profileStore;
+
+  /// Per-song settings. Null: nothing is remembered (tests).
+  final SongSettingsStore? songStore;
   final Future<T> Function<T>(T Function() work) _compute;
 
   PlayerController({
@@ -33,6 +42,8 @@ class PlayerController extends ChangeNotifier {
     required this.files,
     required this.arm,
     this.settings,
+    this.profileStore,
+    this.songStore,
     Future<T> Function<T>(T Function() work)? compute,
   }) : _compute = compute ?? _isolateRun {
     _eventSub = output.events.listen(_onOutputEvent);
@@ -72,17 +83,36 @@ class PlayerController extends ChangeNotifier {
   EventPass? _pass;
   int? _sampleRate;
 
-  List<Profile> get profiles =>
-      builtInProfiles.where((p) => p.supportedNow).toList();
+  List<StoredProfile> get profileEntries =>
+      profileStore?.all ??
+      [
+        for (final p in builtInProfiles.where((p) => p.supportedNow))
+          StoredProfile('builtin:${p.name}', p),
+      ];
+  List<Profile> get profiles => [for (final e in profileEntries) e.profile];
   late Profile profile = profiles.first;
+  late String profileId = profileEntries.first.id;
+
+  /// This song's settings (transpose, tempo, mutes/solos, repeat, loop).
+  SongSettings songSettings = const SongSettings();
+  String? _songKey;
+
+  /// The profile with this song's settings applied: what is rendered.
+  Profile get effectiveProfile => profile.copyWith(
+    music: songSettings.applyTo(profile),
+    builtIn: profile.builtIn,
+  );
 
   RenderPlan? _plan;
   PcmChunker? _chunker;
   bool _allWritten = false;
 
-  /// Song position (seconds) and duration.
+  /// Position and duration in playback seconds (tempo applied).
   double position = 0;
-  double get duration => _song?.duration ?? 0;
+  double get duration => _pass?.songDuration ?? 0;
+
+  /// The loaded song, if any (for the note view and channel list).
+  MidiSong? get song => _song;
 
   /// Counters from earlier play segments (before a pause) plus the current one.
   PlaybackStats _base = PlaybackStats.zero;
@@ -119,13 +149,26 @@ class PlayerController extends ChangeNotifier {
     notifyListeners();
     try {
       final rate = _sampleRate ??= await output.nativeSampleRate();
-      final p = profile;
+      final key = songKey(bytes);
+      final remembered = songStore?.get(key);
+      songSettings = remembered ?? const SongSettings();
+      final saved = remembered?.profileId;
+      final entry = saved == null
+          ? null
+          : profileEntries.where((e) => e.id == saved).firstOrNull;
+      if (entry != null) {
+        profile = entry.profile;
+        profileId = entry.id;
+      }
+      final p = effectiveProfile;
       final result = await _compute(() {
         final song = parseMidi(bytes);
         return (song, EventPass.run(song, p, rate));
       });
       _song = result.$1;
       _pass = result.$2;
+      _songKey = key;
+      await _saveSongSettings();
       position = 0;
       _base = PlaybackStats.zero;
       stats = PlaybackStats.zero;
@@ -140,15 +183,73 @@ class PlayerController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> selectProfile(Profile p) async {
-    if (state == PlayerState.playing || state == PlayerState.loading) return;
+  /// Selects a profile (by store id when given). Allowed while playing:
+  /// playback restarts at the current position (resume rule).
+  Future<void> selectProfile(Profile p, {String? id}) async {
+    if (state == PlayerState.loading) return;
     profile = p;
+    profileId =
+        id ??
+        profileEntries
+            .firstWhere(
+              (e) => identical(e.profile, p),
+              orElse: () => StoredProfile('builtin:${p.name}', p),
+            )
+            .id;
+    songSettings = songSettings.copyWith(profileId: profileId);
+    await _saveSongSettings();
+    await _settingsChanged();
+  }
+
+  /// Changes this song's settings. Allowed while playing: playback restarts
+  /// at the same musical position (0.5 s exact zero, full buckets).
+  Future<void> setSongSettings(SongSettings s) async {
+    if (state == PlayerState.loading) return;
+    final oldTempo = songSettings.tempo;
+    songSettings = s;
+    // Keep the musical position when the tempo changes.
+    position = position * oldTempo / s.tempo;
+    await _saveSongSettings();
+    await _settingsChanged();
+  }
+
+  /// Moves the play position (seconds of playback). While playing, output
+  /// restarts there after 0.5 s of exact zero with full buckets.
+  Future<void> seek(double seconds) async {
+    if (_pass == null || state == PlayerState.loading) return;
+    final target = seconds.clamp(0.0, duration).toDouble();
+    if (state == PlayerState.playing) {
+      await _endSegment();
+      state = PlayerState.paused;
+      position = target;
+      await play();
+    } else {
+      position = target;
+      notifyListeners();
+    }
+  }
+
+  Future<void> _settingsChanged() async {
+    final wasPlaying = state == PlayerState.playing;
+    if (wasPlaying) {
+      await _endSegment();
+      state = PlayerState.paused;
+    }
     final song = _song;
     if (song != null) {
       final rate = _sampleRate!;
+      final p = effectiveProfile;
       _pass = await _compute(() => EventPass.run(song, p, rate));
+      position = position.clamp(0.0, duration).toDouble();
     }
     notifyListeners();
+    if (wasPlaying) await play();
+  }
+
+  Future<void> _saveSongSettings() async {
+    final key = _songKey;
+    if (key == null) return;
+    await songStore?.put(key, songName ?? '', songSettings);
   }
 
   // ---- transport ----

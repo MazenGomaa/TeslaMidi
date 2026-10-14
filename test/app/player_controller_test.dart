@@ -21,6 +21,11 @@ class FakeOutput implements AudioOutput {
   final writesWhileDisarmed = <int>[];
   int stops = 0;
   double? firstNonZero; // first non-zero sample ever written
+  int starts = 0;
+  int _sessionFrames = 0;
+
+  /// Per started session: frame index of its first non-zero sample.
+  final firstNonZeroFrame = <int?>[];
   Completer<void>? gate; // when set, write() waits on it (back-pressure)
 
   @override
@@ -38,6 +43,9 @@ class FakeOutput implements AudioOutput {
     if (!focusAvailable) return StartResult.noFocus;
     running = true;
     playedFrames = 0;
+    starts++;
+    _sessionFrames = 0;
+    firstNonZeroFrame.add(null);
     return StartResult.ok;
   }
 
@@ -48,6 +56,16 @@ class FakeOutput implements AudioOutput {
       writesWhileDisarmed.add(data.length);
       return false;
     }
+    if (firstNonZeroFrame.isNotEmpty && firstNonZeroFrame.last == null) {
+      for (var i = 0; i < data.length; i++) {
+        if (data[i] != 0) {
+          firstNonZeroFrame[firstNonZeroFrame.length - 1] =
+              _sessionFrames + i ~/ 2;
+          break;
+        }
+      }
+    }
+    _sessionFrames += data.length ~/ 2;
     writtenFrames += data.length ~/ 2;
     if (firstNonZero == null) {
       for (final v in data) {
@@ -62,6 +80,12 @@ class FakeOutput implements AudioOutput {
 
   @override
   Future<int> playbackFrames() async => playedFrames;
+
+  int volume = 10;
+  int maxVolume = 15;
+  @override
+  Future<({int current, int max})> mediaVolume() async =>
+      (current: volume, max: maxVolume);
 
   @override
   Future<void> stop() async {

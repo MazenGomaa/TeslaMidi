@@ -1,19 +1,30 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 
 import 'app/output/arm_controller.dart';
 import 'app/output/audio_output.dart';
+import 'app/output/volume_guard.dart';
 import 'app/player/player_controller.dart';
 import 'app/player/player_screen.dart';
+import 'app/storage/profile_store.dart';
+import 'app/storage/song_settings_store.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  final settings = PlatformSettingsStore();
+  final dir = Directory(await settings.filesDir());
+  final profiles = ProfileStore(dir);
+  final songs = SongSettingsStore(dir);
+  await Future.wait([profiles.load(), songs.load()]);
   runApp(
     TeslaMidiApp(
       output: PlatformAudioOutput(),
       files: PlatformFileSource(),
-      settings: PlatformSettingsStore(),
+      settings: settings,
+      profileStore: profiles,
+      songStore: songs,
     ),
   );
 }
@@ -22,12 +33,16 @@ class TeslaMidiApp extends StatefulWidget {
   final AudioOutput output;
   final FileSource files;
   final SettingsStore? settings;
+  final ProfileStore? profileStore;
+  final SongSettingsStore? songStore;
 
   const TeslaMidiApp({
     super.key,
     required this.output,
     required this.files,
     this.settings,
+    this.profileStore,
+    this.songStore,
   });
 
   @override
@@ -42,6 +57,12 @@ class _TeslaMidiAppState extends State<TeslaMidiApp>
     files: widget.files,
     arm: arm,
     settings: widget.settings,
+    profileStore: widget.profileStore,
+    songStore: widget.songStore,
+  );
+  late final VolumeGuard volume = VolumeGuard(
+    widget.output,
+    settings: widget.settings,
   );
   late final Timer _idle;
 
@@ -53,6 +74,7 @@ class _TeslaMidiAppState extends State<TeslaMidiApp>
     unawaited(arm.disarm('Nothing is output until you arm.'));
     _idle = Timer.periodic(const Duration(seconds: 15), (_) => arm.checkIdle());
     unawaited(player.loadSettings());
+    unawaited(volume.load().then((_) => volume.start()));
     unawaited(player.openIncoming());
   }
 
@@ -72,6 +94,7 @@ class _TeslaMidiAppState extends State<TeslaMidiApp>
     WidgetsBinding.instance.removeObserver(this);
     _idle.cancel();
     player.dispose();
+    volume.dispose();
     arm.dispose();
     super.dispose();
   }
@@ -86,7 +109,7 @@ class _TeslaMidiAppState extends State<TeslaMidiApp>
         brightness: Brightness.dark,
         useMaterial3: true,
       ),
-      home: PlayerScreen(player: player, arm: arm),
+      home: PlayerScreen(player: player, arm: arm, volume: volume),
     );
   }
 }

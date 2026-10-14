@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tesla_midi/app/output/arm_controller.dart';
 import 'package:tesla_midi/app/output/audio_output.dart';
 import 'package:tesla_midi/app/player/player_controller.dart';
+import 'package:tesla_midi/app/output/volume_guard.dart';
 import 'package:tesla_midi/app/player/player_screen.dart';
 import 'package:tesla_midi/core/render/pulse_renderer.dart';
 
@@ -76,5 +77,46 @@ void main() {
     expect(find.text('Disarmed'), findsOneWidget); // Stop disarms (Q-S6)
     expect(find.text('Stopped.'), findsOneWidget);
     player.dispose();
+  });
+
+  testWidgets('volume warning shows at or above the level', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.5;
+    addTearDown(tester.view.reset);
+    final out = FakeOutput()
+      ..maxVolume = 15
+      ..volume = 15;
+    final arm = ArmController(out);
+    final player = PlayerController(
+      output: out,
+      files: FakeFiles(),
+      arm: arm,
+      compute: inline,
+    );
+    final volume = VolumeGuard(out);
+    await volume.check();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PlayerScreen(player: player, arm: arm, volume: volume),
+      ),
+    );
+    expect(find.byKey(const Key('volumeWarning')), findsOneWidget);
+    await tester.tap(find.byTooltip('Warn later'), warnIfMissed: false);
+    await tester.pump();
+    // Already at the maximum step: "Warn later" is disabled; lower the volume.
+    out.volume = 11;
+    await volume.check();
+    await tester.pump();
+    expect(find.byKey(const Key('volumeWarning')), findsNothing);
+    await tester.tap(find.byTooltip('Warn earlier'));
+    await tester.pump();
+    for (var i = 0; i < 3; i++) {
+      await tester.tap(find.byTooltip('Warn earlier'));
+      await tester.pump();
+    }
+    expect(volume.warnStep, 11);
+    expect(find.byKey(const Key('volumeWarning')), findsOneWidget);
+    player.dispose();
+    volume.dispose();
   });
 }

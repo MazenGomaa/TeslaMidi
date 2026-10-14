@@ -21,6 +21,9 @@ abstract class AudioOutput {
 
   /// Immediate stop: buffered audio is discarded, no fade.
   Future<void> stop();
+
+  /// Phone media volume: current step and maximum step.
+  Future<({int current, int max})> mediaVolume();
   Stream<OutputEvent> get events;
 }
 
@@ -55,6 +58,12 @@ class PlatformAudioOutput implements AudioOutput {
 
   @override
   Future<void> stop() => _method.invokeMethod('stop');
+
+  @override
+  Future<({int current, int max})> mediaVolume() async {
+    final r = await _method.invokeListMethod<int>('mediaVolume');
+    return (current: r![0], max: r[1]);
+  }
 
   @override
   late final Stream<OutputEvent> events = _events.receiveBroadcastStream().map(

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/profile/profile.dart';
 import '../../core/render/pulse_renderer.dart';
 import '../output/arm_controller.dart';
+import '../output/volume_guard.dart';
 import 'player_controller.dart';
 
 /// Minimal M1 player: open, Arm, Play/Pause, a big always-visible Stop,
@@ -10,13 +11,19 @@ import 'player_controller.dart';
 class PlayerScreen extends StatelessWidget {
   final PlayerController player;
   final ArmController arm;
+  final VolumeGuard? volume;
 
-  const PlayerScreen({super.key, required this.player, required this.arm});
+  const PlayerScreen({
+    super.key,
+    required this.player,
+    required this.arm,
+    this.volume,
+  });
 
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([player, arm]),
+      listenable: Listenable.merge([player, arm, ?volume]),
       builder: (context, _) => Scaffold(
         appBar: AppBar(title: const Text('Tesla MIDI')),
         body: SafeArea(
@@ -26,9 +33,17 @@ class PlayerScreen extends StatelessWidget {
                 child: ListView(
                   padding: const EdgeInsets.all(16),
                   children: [
+                    if (volume != null && volume!.warning) ...[
+                      _VolumeWarning(volume: volume!),
+                      const SizedBox(height: 12),
+                    ],
                     _ArmCard(arm: arm),
                     const SizedBox(height: 12),
                     _SongCard(player: player),
+                    if (volume != null) ...[
+                      const SizedBox(height: 12),
+                      _VolumeLevel(volume: volume!),
+                    ],
                     const SizedBox(height: 12),
                     _MeterCard(player: player),
                     if (player.message != null) ...[
@@ -52,6 +67,67 @@ class PlayerScreen extends StatelessWidget {
               _StopBar(player: player),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Interim control for the warning level (moves to More → Output in M2b).
+class _VolumeLevel extends StatelessWidget {
+  final VolumeGuard volume;
+  const _VolumeLevel({required this.volume});
+
+  @override
+  Widget build(BuildContext context) {
+    final step = volume.warnStep;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Warn from volume $step of ${volume.max} '
+                '(now ${volume.current})',
+                key: const Key('volumeLevel'),
+              ),
+            ),
+            IconButton(
+              tooltip: 'Warn earlier',
+              onPressed: step > 1 ? () => volume.setWarnStep(step - 1) : null,
+              icon: const Icon(Icons.remove),
+            ),
+            IconButton(
+              tooltip: 'Warn later',
+              onPressed: step < volume.max
+                  ? () => volume.setWarnStep(step + 1)
+                  : null,
+              icon: const Icon(Icons.add),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Interim M1-style banner; the redesigned one follows docs/design.md.
+class _VolumeWarning extends StatelessWidget {
+  final VolumeGuard volume;
+  const _VolumeWarning({required this.volume});
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      key: const Key('volumeWarning'),
+      color: Theme.of(context).colorScheme.tertiaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Text(
+          'Phone volume is ${volume.current} of ${volume.max}, at or above '
+          'your warning level (${volume.warnStep}). Lower it: high volume '
+          'can fire extra bursts the limits do not count.',
         ),
       ),
     );
