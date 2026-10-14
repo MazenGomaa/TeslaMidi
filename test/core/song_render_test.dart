@@ -34,8 +34,32 @@ void main() {
         'Small DRSSTC',
         'Medium DRSSTC',
         'Chords (careful)',
+        'KB0032 DRSSTC',
+        'KB0032 DRSSTC duet',
         'Square test',
       ]);
+      for (final name in ['KB0032 DRSSTC', 'KB0032 DRSSTC duet']) {
+        final k = byName[name]!;
+        expect(k.music.minFrequency, 65);
+        expect(k.music.maxFrequency, 392);
+        expect(k.music.rangeMode, RangeMode.fold);
+        expect(k.safety.maxBps, 400);
+        expect(k.safety.allowance, 0.020);
+        expect(k.safety.minGap, 0.0005);
+        expect(k.safety.onTime, 124e-6);
+        expect(k.safety.maxDuty, 0.05);
+        // 5 % / 124 µs ≈ 403 BPS: the 400 BPS limit is the stricter one.
+        expect(k.safety.effectiveMaxBps, 400);
+      }
+      expect(byName['KB0032 DRSSTC']!.music.polyphony, 1);
+      // G4 (392 Hz) on one voice stays under 400 BPS: no thinning note.
+      expect(byName['KB0032 DRSSTC']!.thinningNote, isNull);
+      final duet = byName['KB0032 DRSSTC duet']!;
+      expect(
+        (duet.music.polyphony, duet.music.priority),
+        (2, VoicePriority.outer),
+      );
+      expect(duet.thinningNote, isNotNull);
       final b = byName['Bring-up']!;
       expect(
         (
@@ -93,7 +117,9 @@ void main() {
       for (final p in builtInProfiles) {
         expect(p.builtIn, isTrue);
         expect(p.safety.allowance, SafetySettings.defaultAllowance);
-        expect(p.safety.minGap, SafetySettings.defaultMinGap);
+        if (!p.name.startsWith('KB0032')) {
+          expect(p.safety.minGap, SafetySettings.defaultMinGap);
+        }
         expect(p.effectiveSafety().notes, isEmpty, reason: p.name);
       }
     });
@@ -116,6 +142,7 @@ void main() {
       expect(builtInProfiles.where((p) => p.supportedNow).map((p) => p.name), [
         'Bring-up',
         'Small SSTC',
+        'KB0032 DRSSTC',
       ]);
     });
   });

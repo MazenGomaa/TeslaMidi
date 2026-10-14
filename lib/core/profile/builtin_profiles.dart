@@ -56,6 +56,40 @@ final List<Profile> builtInProfiles = List.unmodifiable([
     ),
     safety: const SafetySettings(maxBps: 800),
   ),
+  // The user's coil (values from the user, 2026-10-14; calculated, not yet
+  // tested on the coil). On-time 124 µs = interrupter RP1 knob at ½: use
+  // with RP1 at ½ or lower. Duty = 400 BPS × 124 µs ≈ 5 %.
+  Profile(
+    name: 'KB0032 DRSSTC',
+    note: 'Use with the RP1 on-time knob at ½ or lower.',
+    builtIn: true,
+    music: const MusicSettings(minFrequency: 65, maxFrequency: 392),
+    safety: const SafetySettings(
+      maxBps: 400,
+      allowance: 0.020,
+      minGap: 0.0005,
+      onTime: 124e-6,
+      maxDuty: 0.05,
+    ),
+  ),
+  Profile(
+    name: 'KB0032 DRSSTC duet',
+    note: 'RP1 at ½ or lower. 400 BPS shared by both voices.',
+    builtIn: true,
+    music: const MusicSettings(
+      polyphony: 2,
+      priority: VoicePriority.outer,
+      minFrequency: 65,
+      maxFrequency: 392,
+    ),
+    safety: const SafetySettings(
+      maxBps: 400,
+      allowance: 0.020,
+      minGap: 0.0005,
+      onTime: 124e-6,
+      maxDuty: 0.05,
+    ),
+  ),
   Profile(
     name: 'Square test',
     note: 'Troubleshooting.',

@@ -28,9 +28,13 @@ Changing any of these during playback triggers a re-render from the current posi
 | Small DRSSTC | 2 (outer) | 700 | 60–700 Hz | thinning expected |
 | Medium DRSSTC | 2 (outer) | 500 | 55–600 Hz | thinning expected |
 | Chords (careful) | 3 (newest) | 800 | 70–600 Hz | dense chords get thinned by the limit |
+| KB0032 DRSSTC | 1 | 400 | 65–392 Hz (MIDI 36–67, C2–G4), fold | the user's coil; min gap 0.5 ms; dev: on-time 124 µs, Max duty 5 %; RP1 knob at ½ or lower |
+| KB0032 DRSSTC duet | 2 (outer) | 400, shared | 65–392 Hz, fold | as above; dense parts thinned |
 | Square test | 1, square | 400 | 60–400 Hz | troubleshooting |
 
-All use the safety defaults otherwise (allowance 20 ms, minimum gap 0.6 ms). These numbers are starting points, not tested values. "Thinning expected" profiles show the informational note from `safety-engine.md` §3 by design.
+All use the safety defaults otherwise (allowance 20 ms, minimum gap 0.6 ms), except the KB0032 profiles (minimum gap 0.5 ms = pulse length + settle margin, still above the 250 µs maximum on-time).
+
+**KB0032 derivation** (user, 2026-10-14; calculated, not tested on the coil): on-time is set by the interrupter's RP1 knob: max ≈ 250 µs (measured), ¾ ≈ 150–180 µs, ½ ≈ 124 µs, min ≈ 36 µs. Duty = BPS × on-time; target 5 % (same as the hardware duty limiter's default) → 5 % / 124 µs ≈ 400 BPS. At RP1 ¾ the same 400 BPS gives ≈ 6–7 % duty, at max ≈ 10 %. G4 (392 Hz) on one voice stays under 400 BPS, so it is never thinned; below C2 (65 Hz) notes sound like separate clicks. The 555 is not retriggerable. Duet: the 400 BPS cap is shared, so duty stays the same and busy passages get thinned. These numbers are starting points, not tested values. "Thinning expected" profiles show the informational note from `safety-engine.md` §3 by design.
 
 Help text: start with **Bring-up** and the interrupter's on-time knob **low**; raise one setting at a time; stop if anything gets hot, smells, or the sound starts skipping.
 

@@ -123,7 +123,8 @@ class SafetySettings {
   /// (safety-engine.md §2, backstop for the profile editor).
   ClampResult withGapForPulse(double pulseLength) {
     final needed = pulseLength + settleMargin;
-    if (minGap >= needed) return ClampResult(this, const []);
+    // Tolerance: 450 µs + 50 µs is not exactly 0.0005 in doubles.
+    if (minGap >= needed - 1e-12) return ClampResult(this, const []);
     return ClampResult(copyWith(minGap: needed), [
       'Minimum gap ${_fmt(minGap * 1e3)} ms is shorter than the pulse '
           '(${_fmt(pulseLength * 1e6)} µs) + settle margin; '

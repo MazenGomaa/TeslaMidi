@@ -34,7 +34,7 @@ Hard ranges are enforced in the core, not only in the UI: values outside them ar
   - on output-device change (Bluetooth device connected/disconnected/switched, wired adapter plugged/unplugged);
   - on audio-focus loss of any kind (`signal-design.md` §6);
   - after 10 min with no output.
-- **Stop.** A large, always-visible Stop button. Also stop on `ACTION_AUDIO_BECOMING_NOISY` (headphones / Bluetooth disconnect). Stopping outputs exact zero immediately (no fade). **Stop does not disarm** (user decision 2026-10-14); neither does `BECOMING_NOISY` (a Bluetooth disconnect also raises an output-device change, which disarms).
+- **Stop.** A large, always-visible Stop button. Also stop on `ACTION_AUDIO_BECOMING_NOISY` (headphones / Bluetooth disconnect). Stopping outputs exact zero immediately (no fade) and **disarms** (user decision 2026-10-14), including the stop on `BECOMING_NOISY`. Pause (the Play/Pause button) keeps the app armed.
 - **Start silence.** 0.5 s of exact zero before any song, and after a seek or resume. After at least one burst allowance of silence the buckets start full.
 - **Defaults are conservative and apply to every new install.** Imported profiles go through the same clamping.
 

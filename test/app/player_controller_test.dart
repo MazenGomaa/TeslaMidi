@@ -138,60 +138,60 @@ void main() {
     expect(out.writtenFrames, greaterThan(0));
   });
 
-  test(
-    'Stop: output stops at once, position resets, stays armed (Q-S6)',
-    () async {
-      await player.load('song.mid', twoSecondSong());
-      await arm.arm();
-      out.gate = Completer(); // hold a write in flight
-      await player.play();
-      await pumpEventQueue();
-      await player.stop();
-      expect(out.running, isFalse);
-      expect(arm.armed, isTrue);
-      expect(out.nativeArmed, isTrue);
-      expect(player.position, 0);
-      expect(player.state, PlayerState.ready);
-      expect(player.message, 'Stopped.');
-      final before = out.writtenFrames;
-      out.gate!.complete(); // the in-flight write is refused after Stop
-      out.gate = null;
-      await pumpEventQueue();
-      expect(out.writtenFrames, before);
-      // Play again without re-arming.
-      await player.play();
-      await pumpEventQueue();
-      expect(player.state, PlayerState.playing);
-      expect(out.writtenFrames, greaterThan(before));
-    },
-  );
+  test('Stop: output stops at once, position resets, disarms (Q-S6)', () async {
+    await player.load('song.mid', twoSecondSong());
+    await arm.arm();
+    out.gate = Completer(); // hold a write in flight
+    await player.play();
+    await pumpEventQueue();
+    await player.stop();
+    expect(out.running, isFalse);
+    expect(arm.armed, isFalse);
+    expect(out.nativeArmed, isFalse);
+    expect(player.position, 0);
+    expect(player.state, PlayerState.ready);
+    expect(arm.disarmReason, 'Stopped.');
+    final before = out.writtenFrames;
+    out.gate!.complete(); // the in-flight write is refused after Stop
+    out.gate = null;
+    await pumpEventQueue();
+    expect(out.writtenFrames, before);
+    // Play needs a new Arm.
+    expect(player.canPlay, isFalse);
+    await arm.arm();
+    await player.play();
+    await pumpEventQueue();
+    expect(player.state, PlayerState.playing);
+    expect(out.writtenFrames, greaterThan(before));
+  });
 
   for (final e in [
     OutputEvent.focusLoss,
     OutputEvent.deviceChange,
     OutputEvent.noisy,
   ]) {
-    final disarms = e != OutputEvent.noisy; // noisy: stop only (§4)
-    test('$e stops output${disarms ? ' and disarms' : ''}; '
-        'nothing is written after', () async {
-      await player.load('song.mid', twoSecondSong());
-      await arm.arm();
-      out.gate = Completer(); // hold the next write in flight
-      await player.play();
-      await pumpEventQueue();
-      out.events$.add(e);
-      await pumpEventQueue();
-      expect(out.running, isFalse);
-      expect(arm.armed, !disarms);
-      if (disarms) expect(arm.disarmReason, isNotNull);
-      expect(player.message, startsWith('Stopped'));
-      final before = out.writtenFrames;
-      out.gate!.complete(); // the in-flight write is refused
-      out.gate = null;
-      await pumpEventQueue();
-      expect(out.writtenFrames, before);
-      expect(player.canPlay, !disarms);
-    });
+    test(
+      '$e stops output and disarms (Q-S6); nothing is written after',
+      () async {
+        await player.load('song.mid', twoSecondSong());
+        await arm.arm();
+        out.gate = Completer(); // hold the next write in flight
+        await player.play();
+        await pumpEventQueue();
+        out.events$.add(e);
+        await pumpEventQueue();
+        expect(out.running, isFalse);
+        expect(arm.armed, isFalse);
+        expect(arm.disarmReason, isNotNull);
+        expect(player.message, startsWith('Stopped'));
+        final before = out.writtenFrames;
+        out.gate!.complete(); // the in-flight write is refused
+        out.gate = null;
+        await pumpEventQueue();
+        expect(out.writtenFrames, before);
+        expect(player.canPlay, isFalse);
+      },
+    );
   }
 
   test('no audio focus: playback does not start', () async {
@@ -249,7 +249,11 @@ void main() {
   });
 
   test('profile list offers the M1 profiles only', () {
-    expect(player.profiles.map((p) => p.name), ['Bring-up', 'Small SSTC']);
+    expect(player.profiles.map((p) => p.name), [
+      'Bring-up',
+      'Small SSTC',
+      'KB0032 DRSSTC',
+    ]);
   });
 
   group('output polarity', () {

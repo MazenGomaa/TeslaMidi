@@ -228,8 +228,8 @@ class PlayerController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Stop: exact zero at once and back to the start. Stays armed (user
-  /// decision Q-S6, 2026-10-14); disarming is the Arm switch's job.
+  /// Stop: exact zero at once, back to the start, and disarm (user decision
+  /// Q-S6, 2026-10-14). Pause (the Play button) keeps the app armed.
   Future<void> stop({bool byUser = true}) async {
     await _endSegment();
     if (state == PlayerState.paused || state == PlayerState.playing) {
@@ -237,7 +237,10 @@ class PlayerController extends ChangeNotifier {
     }
     position = 0;
     _base = PlaybackStats.zero;
-    if (byUser) message = 'Stopped.';
+    if (byUser) {
+      message = null; // the Arm card shows "Stopped." as the disarm reason
+      await arm.disarm('Stopped.');
+    }
     notifyListeners();
   }
 
@@ -262,9 +265,8 @@ class PlayerController extends ChangeNotifier {
       case OutputEvent.deviceChange:
         await _halt('Stopped: the audio output device changed.');
       case OutputEvent.noisy:
-        // safety-engine.md §4: stop (not disarm). A Bluetooth disconnect also
-        // raises deviceChange, which disarms.
-        await _halt('Stopped: audio output disconnected.', disarm: false);
+        // Stop, and like every Stop, disarm (Q-S6).
+        await _halt('Stopped: audio output disconnected.');
       case OutputEvent.fileOpened:
         if (state != PlayerState.playing) await openIncoming();
     }
