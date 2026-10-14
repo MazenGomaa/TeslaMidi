@@ -1,0 +1,46 @@
+# Testing
+
+## 1. Unit tests (run with `flutter test`, no device needed)
+**Parser**
+- Generated MIDI: tempo changes, running status, overlapping same-pitch notes, note-on velocity 0, format 0 and 1, `.rmi` wrapper.
+- Rejections with clear messages: format 2, SMPTE division, truncated/malformed files (no crash).
+- A few real public-domain files.
+
+**Voices**
+- Voice allocation for each priority mode (highest, lowest, newest, outer).
+- Range fold/drop, transpose, pitch bend with RPN range, sustain.
+
+**Safety engine** (property tests over random event streams and random valid settings; invariants from `safety-engine.md` §6):
+- BPS bound in every window; minimum gap never violated.
+- With on-time set: duty bound over any window ≥ the burst allowance.
+- Accepted pulse times are unchanged input times (dropped, never shifted).
+- Deterministic.
+- Hard ranges clamp on profile load/import; minimum gap is raised to `P + S` when needed.
+
+**Renderer**
+- Zero sum per pulse (within float rounding), including the fractional first sample.
+- Exact zero between pulses and in silence; pulses never overlap.
+- **Comparator simulation:** run the output through a comparator model with hysteresis (upper trip T, lower trip T − H) and count upward-crossing triggers. Exactly **one trigger per accepted pulse**:
+  - on the raw output, for T from 5 % to 50 % of the pulse amplitude;
+  - after a **codec-like low-pass** (linear-phase FIR, cutoff ≈ 16 kHz, so it rings like a lossy codec), for T from 10 % to 50 %.
+  - Use H = T (lower trip at bias), as in the source project's interrupter (UNVERIFIED, `hardware.md`).
+- Fractional edge: for a note between whole-sample periods, the mean interval between rendered edges matches the note period to within 1 µs over a long run.
+- Mono: both channels identical.
+
+**Architecture**
+- No file in the synth core imports `package:flutter/`.
+- Release merged manifest contains no `android.permission.INTERNET` (script or CI step; documented in `CLAUDE.md`).
+
+## 2. Golden tests
+Rendered stats (pulse counts, drops by reason) for each built-in tune × each built-in profile. Stored as a checked-in file; a change must be reviewed, not just regenerated.
+
+## 3. Device tests (manual; record results in `STATUS.md`)
+1. **Phone → Bluetooth receiver → scope, no coil.**
+   - Single pulse every 1 s, then notes at 60, 200, 400 and 1000 Hz.
+   - Check: one clean rising edge per event, no extra crossings between pulses, for each codec the phone offers.
+   - Note the latency (tap-to-pulse in live mode) and the receiver's output amplitude.
+   - Repeat with the wired adapter if available.
+2. **On a coil, low power.** Bring-up profile, on-time knob low: scale tune, then a real song. Watch for skipped notes, extra bursts, heat.
+
+## 4. Per-milestone checks
+Each milestone in `STATUS.md` lists which of the above must pass before it's done. `flutter analyze` clean and `flutter test` green are always required.
