@@ -50,6 +50,8 @@ After quantising to samples, correct the hold samples so that the **sum of the p
 
 **Fractional edge.** Place the rising edge at the event's fractional sample time: the first sample takes `A × (fraction of that sample after the edge)`. At 48 kHz a whole-sample step is 20.8 µs, which is audible as pitch roughness on high notes. Include this partial sample in the area balance.
 
+**Implementation (M1).** Every sample is *area-sampled*: the mean of the continuous shape over that sample's interval. This gives the fractional first sample above and also handles the +A → −L step, which lands mid-sample too. Values are rounded to float32 (the output format), then the rounding residual is moved into the most negative sample so the samples as output sum to zero (`lib/core/render/pulse_renderer.dart`).
+
 **Pulse fits in the gap.** `P + S ≤ minimum gap` must hold. The profile editor enforces it (`safety-engine.md` §2), and the renderer asserts it.
 
 **Silence is exact digital zero.** No dither, no noise, no fade tails.
