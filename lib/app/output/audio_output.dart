@@ -75,6 +75,12 @@ abstract class FileSource {
 
   /// A file passed with "open with", if any.
   Future<PickedFile?> takeIncoming();
+
+  /// Picks a profile JSON file. Null when cancelled.
+  Future<PickedFile?> pickJson();
+
+  /// Saves [bytes] where the user chooses. False when cancelled or failed.
+  Future<bool> save(String name, String mime, Uint8List bytes);
 }
 
 class FileReadException implements Exception {
@@ -93,6 +99,18 @@ class PlatformFileSource implements FileSource {
   @override
   Future<PickedFile?> takeIncoming() => _call('takeIncoming');
 
+  @override
+  Future<PickedFile?> pickJson() => _call('pickJson');
+
+  @override
+  Future<bool> save(String name, String mime, Uint8List bytes) async =>
+      await _method.invokeMethod<bool>('save', {
+        'name': name,
+        'mime': mime,
+        'bytes': bytes,
+      }) ??
+      false;
+
   Future<PickedFile?> _call(String name) async {
     final r = await _method.invokeMapMethod<String, Object?>(name);
     if (r == null) return null;
@@ -107,6 +125,9 @@ class PlatformFileSource implements FileSource {
 abstract class SettingsStore {
   Future<String?> getString(String key);
   Future<void> setString(String key, String value);
+
+  /// The app's private files folder (profiles, per-song settings).
+  Future<String> filesDir();
 }
 
 class PlatformSettingsStore implements SettingsStore {
@@ -119,4 +140,8 @@ class PlatformSettingsStore implements SettingsStore {
   @override
   Future<void> setString(String key, String value) =>
       _method.invokeMethod('setString', {'key': key, 'value': value});
+
+  @override
+  Future<String> filesDir() async =>
+      (await _method.invokeMethod<String>('filesDir'))!;
 }

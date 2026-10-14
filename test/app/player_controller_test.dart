@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -78,6 +79,8 @@ class FakeSettings implements SettingsStore {
   Future<String?> getString(String key) async => values[key];
   @override
   Future<void> setString(String key, String value) async => values[key] = value;
+  @override
+  Future<String> filesDir() async => Directory.systemTemp.path;
 }
 
 class FakeFiles implements FileSource {
@@ -86,6 +89,14 @@ class FakeFiles implements FileSource {
   Future<PickedFile?> pick() async => next;
   @override
   Future<PickedFile?> takeIncoming() async => next;
+  @override
+  Future<PickedFile?> pickJson() async => next;
+  final saved = <String, Uint8List>{};
+  @override
+  Future<bool> save(String name, String mime, Uint8List bytes) async {
+    saved[name] = bytes;
+    return true;
+  }
 }
 
 Uint8List twoSecondSong() => smf(

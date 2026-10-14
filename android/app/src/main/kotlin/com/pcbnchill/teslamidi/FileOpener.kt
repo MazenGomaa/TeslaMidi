@@ -14,6 +14,8 @@ import java.util.concurrent.Executors
 class FileOpener(private val activity: Activity) {
     companion object {
         const val REQUEST_CODE = 0x7E51
+        const val REQUEST_OPEN_JSON = 0x7E52
+        const val REQUEST_SAVE = 0x7E53
         private const val MAX_BYTES = 16 * 1024 * 1024
         val MIME_TYPES = arrayOf(
             "audio/midi", "audio/x-midi", "audio/mid", "audio/sp-midi",
@@ -25,6 +27,36 @@ class FileOpener(private val activity: Activity) {
 
     private val io = Executors.newSingleThreadExecutor()
     private var pending: ((Map<String, Any?>?) -> Unit)? = null
+    private var pendingJson: ((Map<String, Any?>?) -> Unit)? = null
+    private var pendingSave: ((Boolean) -> Unit)? = null
+    private var saveBytes: ByteArray? = null
+
+    /** Opens a profile JSON file (system picker, no permission). */
+    fun pickJson(result: (Map<String, Any?>?) -> Unit) {
+        pendingJson?.invoke(null)
+        pendingJson = result
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/json", "text/plain", "application/octet-stream"))
+        }
+        @Suppress("DEPRECATION")
+        activity.startActivityForResult(intent, REQUEST_OPEN_JSON)
+    }
+
+    /** Saves [bytes] where the user chooses (system save dialog). */
+    fun save(name: String, mime: String, bytes: ByteArray, result: (Boolean) -> Unit) {
+        pendingSave?.invoke(false)
+        pendingSave = result
+        saveBytes = bytes
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = mime
+            putExtra(Intent.EXTRA_TITLE, name)
+        }
+        @Suppress("DEPRECATION")
+        activity.startActivityForResult(intent, REQUEST_SAVE)
+    }
 
     /** Uri from an "open with" intent, waiting for Dart to take it. */
     var incoming: Uri? = null
@@ -43,6 +75,33 @@ class FileOpener(private val activity: Activity) {
 
     /** Returns true if the result was ours. */
     fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
+        if (requestCode == REQUEST_OPEN_JSON) {
+            val cb = pendingJson ?: return true
+            pendingJson = null
+            val uri = data?.data
+            if (resultCode != Activity.RESULT_OK || uri == null) cb(null) else read(uri, cb)
+            return true
+        }
+        if (requestCode == REQUEST_SAVE) {
+            val cb = pendingSave ?: return true
+            val bytes = saveBytes
+            pendingSave = null
+            saveBytes = null
+            val uri = data?.data
+            if (resultCode != Activity.RESULT_OK || uri == null || bytes == null) {
+                cb(false)
+                return true
+            }
+            io.execute {
+                val ok = try {
+                    activity.contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes) } != null
+                } catch (e: Exception) {
+                    false
+                }
+                activity.runOnUiThread { cb(ok) }
+            }
+            return true
+        }
         if (requestCode != REQUEST_CODE) return false
         val cb = pending ?: return true
         pending = null

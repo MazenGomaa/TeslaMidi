@@ -74,6 +74,7 @@ class MainActivity : FlutterActivity() {
         MethodChannel(messenger, "teslamidi/settings").setMethodCallHandler { call, result ->
             when (call.method) {
                 "getString" -> result.success(prefs.getString(call.arguments as String, null))
+                "filesDir" -> result.success(filesDir.absolutePath)
                 "setString" -> {
                     val key = call.argument<String>("key")!!
                     val value = call.argument<String>("value")!!
@@ -88,6 +89,13 @@ class MainActivity : FlutterActivity() {
             when (call.method) {
                 "pick" -> files.pick { result.success(it) }
                 "takeIncoming" -> files.takeIncoming { result.success(it) }
+                "pickJson" -> files.pickJson { result.success(it) }
+                "save" -> {
+                    val name = call.argument<String>("name")!!
+                    val mime = call.argument<String>("mime")!!
+                    val bytes = call.argument<ByteArray>("bytes")!!
+                    files.save(name, mime, bytes) { ok -> result.success(ok) }
+                }
                 else -> result.notImplemented()
             }
         }

@@ -33,6 +33,25 @@ class Profile {
     PulseShape? shape,
   }) : shape = shape ?? PulseShape();
 
+  /// A copy; copies are never built-in unless [builtIn] says so.
+  Profile copyWith({
+    String? name,
+    String? note,
+    bool builtIn = false,
+    ProfileMode? mode,
+    MusicSettings? music,
+    SafetySettings? safety,
+    PulseShape? shape,
+  }) => Profile(
+    name: name ?? this.name,
+    note: note ?? this.note,
+    builtIn: builtIn,
+    mode: mode ?? this.mode,
+    music: music ?? this.music,
+    safety: safety ?? this.safety,
+    shape: shape ?? this.shape,
+  );
+
   /// Safety settings with hard ranges enforced and the minimum gap raised to
   /// pulse length + settle margin if needed. [notes] reports any change.
   ({SafetySettings settings, List<String> notes}) effectiveSafety() {
