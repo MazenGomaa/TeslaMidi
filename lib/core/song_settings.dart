@@ -74,8 +74,8 @@ class SongSettings {
     Set<int>? muted,
     Set<int>? solo,
     RepeatMode? repeat,
-    double? loopA,
-    double? loopB,
+    Object? loopA = _keep,
+    Object? loopB = _keep,
   }) => SongSettings(
     profileId: profileId ?? this.profileId,
     transpose: transpose ?? this.transpose,
@@ -89,8 +89,8 @@ class SongSettings {
     muted: muted ?? this.muted,
     solo: solo ?? this.solo,
     repeat: repeat ?? this.repeat,
-    loopA: loopA ?? this.loopA,
-    loopB: loopB ?? this.loopB,
+    loopA: identical(loopA, _keep) ? this.loopA : loopA as double?,
+    loopB: identical(loopB, _keep) ? this.loopB : loopB as double?,
   );
 
   /// The profile's music settings with this song's settings applied.

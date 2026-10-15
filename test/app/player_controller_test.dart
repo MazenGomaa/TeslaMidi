@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tesla_midi/app/output/arm_controller.dart';
 import 'package:tesla_midi/app/output/audio_output.dart';
 import 'package:tesla_midi/app/player/player_controller.dart';
+import 'package:tesla_midi/core/song_settings.dart';
 import 'package:tesla_midi/core/render/pulse_renderer.dart';
 
 import '../support/midi_builder.dart';
@@ -315,6 +316,108 @@ void main() {
       expect(player.dropouts, 0);
     },
   );
+
+  group('transport (screens.md §1)', () {
+    Future<void> poll() =>
+        Future<void>.delayed(const Duration(milliseconds: 150));
+
+    test('skip and rewind move the position; paused stays paused', () async {
+      await player.load('song.mid', twoSecondSong());
+      await player.skip(10);
+      expect(player.position, player.duration); // clamped
+      await player.skip(-0.5);
+      expect(player.position, closeTo(player.duration - 0.5, 1e-9));
+      await player.rewind();
+      expect(player.position, 0);
+      expect(player.state, PlayerState.ready);
+    });
+
+    test('a jump while playing restarts after 0.5 s of exact zero', () async {
+      await player.load('song.mid', twoSecondSong());
+      await arm.arm();
+      await player.play();
+      await pumpEventQueue();
+      await player.skip(1);
+      await pumpEventQueue();
+      expect(out.starts, 2);
+      expect(player.state, PlayerState.playing);
+      expect(out.firstNonZeroFrame.last, greaterThanOrEqualTo(24000));
+    });
+
+    test('Repeat song: the end restarts from the top, silence first', () async {
+      await player.load('song.mid', twoSecondSong());
+      await arm.arm();
+      await player.setRepeat(RepeatMode.song);
+      await player.play();
+      await pumpEventQueue();
+      out.playedFrames = 48000 * 10; // everything played
+      await poll();
+      await pumpEventQueue();
+      expect(player.state, PlayerState.playing);
+      expect(out.starts, 2);
+      expect(out.firstNonZeroFrame.last, greaterThanOrEqualTo(24000));
+      expect(player.message, isNull);
+    });
+
+    test('Repeat off: the end stops with "Finished."', () async {
+      await player.load('song.mid', twoSecondSong());
+      await arm.arm();
+      await player.play();
+      await pumpEventQueue();
+      out.playedFrames = 48000 * 10;
+      await poll();
+      expect(player.state, PlayerState.ready);
+      expect(player.message, 'Finished.');
+    });
+
+    test('A–B: past B playback jumps back to A', () async {
+      await player.load('song.mid', twoSecondSong());
+      await arm.arm();
+      await player.seek(0.5);
+      await player.setLoopPoint(a: true);
+      await player.seek(1.0);
+      await player.setLoopPoint(a: false);
+      await player.setRepeat(RepeatMode.ab);
+      expect(player.activeLoop, (a: 0.5, b: 1.0));
+      await player.seek(0.5);
+      await player.play();
+      await pumpEventQueue();
+      // 0.5 s silence + 0.6 s of song: play head at 1.1 s, past B.
+      out.playedFrames = (1.1 * 48000).round();
+      await poll();
+      await pumpEventQueue();
+      expect(out.starts, 2);
+      expect(player.position, closeTo(0.5, 1e-9));
+      expect(player.state, PlayerState.playing);
+    });
+
+    test('loop points stay ordered and survive a tempo change', () async {
+      await player.load('song.mid', twoSecondSong());
+      await player.seek(1.0);
+      await player.setLoopPoint(a: false); // B = 1.0
+      await player.seek(1.5);
+      await player.setLoopPoint(a: true); // A after B: B is cleared
+      expect(player.songSettings.loopA, closeTo(1.5, 1e-9));
+      expect(player.songSettings.loopB, isNull);
+      await player.seek(0.5);
+      await player.setLoopPoint(a: true);
+      await player.seek(1.0);
+      await player.setLoopPoint(a: false);
+      await player.setRepeat(RepeatMode.ab);
+      await player.setSongSettings(player.songSettings.copyWith(tempo: 2));
+      expect(player.activeLoop, (a: 0.25, b: 0.5)); // playback seconds
+      await player.clearLoop();
+      expect(player.activeLoop, isNull);
+      expect(player.songSettings.repeat, RepeatMode.off);
+    });
+
+    test('the BPS graph and voice segments come with the song', () async {
+      await player.load('song.mid', twoSecondSong());
+      expect(player.graph, isNotNull);
+      expect(player.graph!.accepted.reduce((a, b) => a + b), greaterThan(0));
+      expect(player.segments, isNotEmpty);
+    });
+  });
 
   test('a malformed file shows a message, no crash', () async {
     await player.load('bad.mid', Uint8List.fromList([1, 2, 3]));

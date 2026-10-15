@@ -13,6 +13,7 @@ import '../../core/safety/safety_settings.dart';
 import '../../core/song_render.dart';
 import '../../core/song_settings.dart';
 import '../../core/synth/music_settings.dart';
+import '../../core/synth/burst_generator.dart';
 import '../../core/synth/range_fit.dart';
 import '../output/arm_controller.dart';
 import '../output/audio_output.dart';
@@ -135,8 +136,9 @@ class PlayerController extends ChangeNotifier {
     builtIn: p.builtIn,
   );
 
-  /// Event pass plus octave fit; pure, so it runs in an isolate.
-  static (EventPass, int) _passFor(
+  /// Event pass, octave fit and the whole-song BPS graph; pure, so it runs
+  /// in an isolate.
+  static (EventPass, int, BpsGraph) _passFor(
     MidiSong song,
     Profile base,
     SongSettings fit,
@@ -145,8 +147,16 @@ class PlayerController extends ChangeNotifier {
     final shift = fit.autoOctave
         ? bestShift(song, base.music, keyChange: fit.keyChange)
         : 0;
-    return (EventPass.run(song, _withShift(base, shift), rate), shift);
+    final p = _withShift(base, shift);
+    final pass = EventPass.run(song, p, rate);
+    final graph = BpsGraph.from(
+      RenderPlan.from(pass, p.effectiveSafety().settings),
+    );
+    return (pass, shift, graph);
   }
+
+  /// Accepted / dropped pulses over the whole song (screens.md §1).
+  BpsGraph? graph;
 
   /// The current play session's output: one segment per live change.
   PlaybackTimeline? _timeline;
@@ -164,6 +174,12 @@ class PlayerController extends ChangeNotifier {
 
   /// The loaded song, if any (for the note view and channel list).
   MidiSong? get song => _song;
+
+  /// Who held each voice when, in playback seconds (note view).
+  List<VoiceSegment> get segments => _pass?.segments ?? const [];
+
+  /// Tempo of the current pass: song seconds = playback seconds × tempo.
+  double get passTempo => _passTempo;
 
   /// Counters from earlier play segments (before a pause) plus the current one.
   PlaybackStats _base = PlaybackStats.zero;
@@ -221,12 +237,13 @@ class PlayerController extends ChangeNotifier {
       final fit = songSettings;
       final result = await _compute(() {
         final song = parseMidi(bytes);
-        final (pass, shift) = _passFor(song, base, fit, rate);
-        return (song, pass, shift);
+        final (pass, shift, graph) = _passFor(song, base, fit, rate);
+        return (song, pass, shift, graph);
       });
       _song = result.$1;
       _pass = result.$2;
       autoShift = result.$3;
+      graph = result.$4;
       _passTempo = base.music.tempo;
       _songKey = key;
       await _saveSongSettings();
@@ -293,6 +310,45 @@ class PlayerController extends ChangeNotifier {
     }
   }
 
+  /// Jumps by [delta] seconds (±10 s buttons).
+  Future<void> skip(double delta) => seek(position + delta);
+
+  /// Back to the start (same rule as any seek).
+  Future<void> rewind() => seek(0);
+
+  /// Repeat: off → song → A–B (A–B only when both points are set).
+  Future<void> setRepeat(RepeatMode m) =>
+      setSongSettings(songSettings.copyWith(repeat: m));
+
+  /// Sets loop point A or B at the play position (stored in song seconds
+  /// at tempo 100 %, so they survive tempo changes).
+  Future<void> setLoopPoint({required bool a}) {
+    final at = position * _passTempo;
+    var s = a
+        ? songSettings.copyWith(loopA: at)
+        : songSettings.copyWith(loopB: at);
+    final la = s.loopA, lb = s.loopB;
+    if (la != null && lb != null && lb <= la) {
+      // Keep A before B: the new point replaces the other end.
+      s = a ? s.copyWith(loopB: null) : s.copyWith(loopA: null);
+    }
+    return setSongSettings(s);
+  }
+
+  Future<void> clearLoop() => setSongSettings(
+    songSettings.copyWith(loopA: null, loopB: null, repeat: RepeatMode.off),
+  );
+
+  /// A–B loop in playback seconds, when set and active.
+  ({double a, double b})? get activeLoop {
+    final la = songSettings.loopA, lb = songSettings.loopB;
+    if (songSettings.repeat != RepeatMode.ab || la == null || lb == null) {
+      return null;
+    }
+    if (lb <= la) return null;
+    return (a: la / _passTempo, b: lb / _passTempo);
+  }
+
   /// Rebuilds the event pass. While playing, the change takes effect at
   /// once without silence: the safety engine's state carries over and the
   /// switch happens between pulses (core `RenderPlan.continued`).
@@ -305,8 +361,11 @@ class PlayerController extends ChangeNotifier {
     final rate = _sampleRate!;
     final base = _baseProfile;
     final fit = songSettings;
-    final (pass, shift) = await _compute(() => _passFor(song, base, fit, rate));
+    final (pass, shift, g) = await _compute(
+      () => _passFor(song, base, fit, rate),
+    );
     autoShift = shift;
+    graph = g;
     final p = effectiveProfile;
     if (state == PlayerState.playing) {
       _applyLive(pass, p.music.tempo);
@@ -448,9 +507,21 @@ class PlayerController extends ChangeNotifier {
     dropouts = _dropoutBase + under;
     position = timeline.songTimeAt(outTime).clamp(0, duration).toDouble();
     arm.markOutput();
+    final loop = activeLoop;
+    if (loop != null && position >= loop.b) {
+      // A–B: back to A by the resume rule (0.5 s zero, full buckets).
+      await seek(loop.a);
+      return;
+    }
     if (_allWritten && frames >= timeline.totalFrames) {
       await _endSegment();
       position = 0;
+      if (songSettings.repeat == RepeatMode.song && arm.armed) {
+        state = PlayerState.paused;
+        notifyListeners();
+        await play();
+        return;
+      }
       state = PlayerState.ready;
       message = 'Finished.';
     }
