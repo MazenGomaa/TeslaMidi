@@ -15,7 +15,7 @@ The **Stop** button and the **Arm** state are visible on every screen that can p
    - **Whole-song BPS graph**, computed before play from the event pass (`architecture.md` §3), with the limit line and dropped-pulse regions marked.
 2. **Song settings:** profile, fit to the note range (As written / Shift song: octaves / Shift song: any key; nothing ever moves single notes), transpose, tempo, channels (Mute, Solo, Lead, Octave, Level, note count, range), sound (pitch bend, velocity), loop A–B, reset.
 3. **Live** (built 2026-10-15; device behaviour UNVERIFIED)
-   - On-screen keyboard: 2 octaves, octave buttons to move it (C0–C8), multi-touch, slide between keys; keys holding a voice light up.
+   - On-screen keyboard: 2 octaves with piano key proportions (white key at most 5.5× as long as wide; on a tall screen one row per octave, higher octave on top), octave buttons to move it (C0–C8), multi-touch, slide between keys; keys holding a voice light up.
    - Input device picker: USB MIDI and Bluetooth LE MIDI.
    - Same profile and safety engine as the player.
    - Sustain pedal (CC64 from a device, or the on-screen Sustain button, held like a pedal).
