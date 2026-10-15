@@ -1,0 +1,100 @@
+import 'dart:math';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tesla_midi/core/midi/midi_song.dart';
+import 'package:tesla_midi/core/midi/smf_parser.dart';
+import 'package:tesla_midi/core/midi/smf_writer.dart';
+import 'package:tesla_midi/core/profile/builtin_profiles.dart';
+import 'package:tesla_midi/core/synth/burst_generator.dart';
+import 'package:tesla_midi/core/synth/note_mapper.dart';
+import 'package:tesla_midi/core/synth/range_fit.dart';
+
+/// Like the user's file (device check, 2026-10-15): a high melody (B4–F#6)
+/// and a bass line on the SAME channel, so channels cannot separate them.
+MidiSong highMelodyWithBass() {
+  const melody = [
+    75,
+    76,
+    78,
+    83,
+    75,
+    76,
+    78,
+    83,
+    85,
+    87,
+    85,
+    90,
+    83,
+    78,
+    71,
+    74,
+  ];
+  const bass = [47, 42, 44, 39, 40, 35, 47, 42];
+  return parseMidi(
+    writeSmf([
+      for (var i = 0; i < melody.length; i++)
+        TuneNote(i * 0.5, 0.45, melody[i]),
+      for (var i = 0; i < bass.length; i++) TuneNote(i * 1.0, 0.9, bass[i]),
+    ]),
+  );
+}
+
+void main() {
+  final kb = builtInProfiles.firstWhere((p) => p.name == 'KB0032 DRSSTC');
+
+  test('picks the octave shift that keeps the played line in range', () {
+    final shift = bestOctaveShift(highMelodyWithBass(), kb.music);
+    expect(shift, -24);
+  });
+
+  test('without the shift, folding breaks the melody contour; with it, '
+      'every melody note keeps its interval', () {
+    final song = highMelodyWithBass();
+    List<(int, double)> played(int transpose) {
+      final b = generateBursts(song, kb.music.copyWith(transpose: transpose));
+      final out = <(int, double)>[];
+      for (var i = 1; i < b.length; i++) {
+        if (b[i].note == b[i - 1].note &&
+            (out.isEmpty || out.last.$1 != b[i].note)) {
+          out.add((b[i].note, 1 / (b[i].time - b[i - 1].time)));
+        }
+      }
+      return out;
+    }
+
+    // Octave each note was moved by, relative to the file + transpose.
+    // Melody notes only (≥ 70): in the short gaps between melody notes the
+    // single voice briefly goes to the bass, which may still fold.
+    Set<int> octaveMoves(int transpose) => {
+      for (final (n, hz) in played(transpose))
+        if (n >= 70)
+          (log(hz / noteFrequency(n, transpose: transpose)) / ln2).round(),
+    };
+    expect(octaveMoves(0).length, greaterThan(1)); // mixed: contour broken
+    expect(octaveMoves(-24), {0}); // nothing folded: contour intact
+  });
+
+  test('a song that already fits is left alone', () {
+    final song = parseMidi(
+      writeSmf([for (var i = 0; i < 8; i++) TuneNote(i * 0.5, 0.45, 48 + i)]),
+    );
+    expect(bestOctaveShift(song, kb.music), 0);
+  });
+
+  test('low songs move up; result stays within ±36 semitones', () {
+    final song = parseMidi(
+      writeSmf([
+        for (var i = 0; i < 8; i++) TuneNote(i * 0.5, 0.45, 12 + i), // C0..G0
+      ]),
+    );
+    final s = bestOctaveShift(song, kb.music);
+    expect(s, 24); // C2..G2 is inside 65–392 Hz
+    expect(s.abs(), lessThanOrEqualTo(36));
+  });
+
+  test('an empty song gives 0', () {
+    final song = parseMidi(writeSmf(const []));
+    expect(bestOctaveShift(song, kb.music), 0);
+  });
+}

@@ -14,6 +14,10 @@ class SongSettings {
   final String? profileId;
   final int transpose;
 
+  /// Shift the whole song by octaves to fit the note range (default on;
+  /// `range_fit.dart`). Added to [transpose].
+  final bool autoOctave;
+
   /// 0.5–2.0.
   final double tempo;
   final Set<int> muted;
@@ -27,6 +31,7 @@ class SongSettings {
   const SongSettings({
     this.profileId,
     this.transpose = 0,
+    this.autoOctave = true,
     this.tempo = 1.0,
     this.muted = const {9},
     this.solo = const {},
@@ -38,6 +43,7 @@ class SongSettings {
   SongSettings copyWith({
     String? profileId,
     int? transpose,
+    bool? autoOctave,
     double? tempo,
     Set<int>? muted,
     Set<int>? solo,
@@ -47,6 +53,7 @@ class SongSettings {
   }) => SongSettings(
     profileId: profileId ?? this.profileId,
     transpose: transpose ?? this.transpose,
+    autoOctave: autoOctave ?? this.autoOctave,
     tempo: tempo ?? this.tempo,
     muted: muted ?? this.muted,
     solo: solo ?? this.solo,
@@ -66,6 +73,7 @@ class SongSettings {
   Map<String, Object?> toJson() => {
     if (profileId != null) 'profile': profileId,
     'transpose': transpose,
+    'autoOctave': autoOctave,
     'tempo': tempo,
     'muted': muted.toList()..sort(),
     'solo': solo.toList()..sort(),
@@ -85,6 +93,7 @@ class SongSettings {
     final tempo = j['tempo'];
     return SongSettings(
       profileId: j['profile'] is String ? j['profile']! as String : null,
+      autoOctave: j['autoOctave'] is bool ? j['autoOctave']! as bool : true,
       transpose: t is int
           ? t.clamp(-MusicSettings.maxTranspose, MusicSettings.maxTranspose)
           : 0,

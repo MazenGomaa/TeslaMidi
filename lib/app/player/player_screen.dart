@@ -244,6 +244,26 @@ class _SongCard extends StatelessWidget {
               ),
             for (final n in player.safetyNotes)
               Text(n, style: Theme.of(context).textTheme.bodySmall),
+            SwitchListTile(
+              key: const Key('autoOctave'),
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Fit song to the note range'),
+              subtitle: Text(
+                player.songSettings.autoOctave
+                    ? (player.autoShift == 0
+                          ? 'Already fits: no shift.'
+                          : 'Shifted ${player.autoShift > 0 ? 'up' : 'down'} '
+                                '${player.autoShift.abs() ~/ 12} octave'
+                                '${player.autoShift.abs() == 12 ? '' : 's'}.')
+                    : 'Off: notes outside the range are folded one by one.',
+              ),
+              value: player.songSettings.autoOctave,
+              onChanged: busy
+                  ? null
+                  : (v) => player.setSongSettings(
+                      player.songSettings.copyWith(autoOctave: v),
+                    ),
+            ),
             const SizedBox(height: 8),
             Row(
               children: [

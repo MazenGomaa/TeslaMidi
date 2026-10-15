@@ -12,6 +12,8 @@ import '../../core/render/pulse_renderer.dart';
 import '../../core/safety/safety_settings.dart';
 import '../../core/song_render.dart';
 import '../../core/song_settings.dart';
+import '../../core/synth/music_settings.dart';
+import '../../core/synth/range_fit.dart';
 import '../output/arm_controller.dart';
 import '../output/audio_output.dart';
 import '../storage/profile_store.dart';
@@ -111,10 +113,38 @@ class PlayerController extends ChangeNotifier {
   String? _songKey;
 
   /// The profile with this song's settings applied: what is rendered.
-  Profile get effectiveProfile => profile.copyWith(
+  Profile get effectiveProfile => _withShift(_baseProfile, autoShift);
+
+  /// Octave shift chosen to fit the song into the note range (0 when the
+  /// song settings turn it off). Recomputed when the song or profile changes.
+  int autoShift = 0;
+
+  /// The profile with this song's settings, before the octave fit.
+  Profile get _baseProfile => profile.copyWith(
     music: songSettings.applyTo(profile),
     builtIn: profile.builtIn,
   );
+
+  static Profile _withShift(Profile p, int shift) => p.copyWith(
+    music: p.music.copyWith(
+      transpose: (p.music.transpose + shift).clamp(
+        -MusicSettings.maxTranspose,
+        MusicSettings.maxTranspose,
+      ),
+    ),
+    builtIn: p.builtIn,
+  );
+
+  /// Event pass plus octave fit; pure, so it runs in an isolate.
+  static (EventPass, int) _passFor(
+    MidiSong song,
+    Profile base,
+    bool auto,
+    int rate,
+  ) {
+    final shift = auto ? bestOctaveShift(song, base.music) : 0;
+    return (EventPass.run(song, _withShift(base, shift), rate), shift);
+  }
 
   /// The current play session's output: one segment per live change.
   PlaybackTimeline? _timeline;
@@ -180,14 +210,17 @@ class PlayerController extends ChangeNotifier {
         profile = entry.profile;
         profileId = entry.id;
       }
-      final p = effectiveProfile;
+      final base = _baseProfile;
+      final auto = songSettings.autoOctave;
       final result = await _compute(() {
         final song = parseMidi(bytes);
-        return (song, EventPass.run(song, p, rate));
+        final (pass, shift) = _passFor(song, base, auto, rate);
+        return (song, pass, shift);
       });
       _song = result.$1;
       _pass = result.$2;
-      _passTempo = p.music.tempo;
+      autoShift = result.$3;
+      _passTempo = base.music.tempo;
       _songKey = key;
       await _saveSongSettings();
       await _rememberLastSong(name, bytes);
@@ -262,8 +295,13 @@ class PlayerController extends ChangeNotifier {
       return;
     }
     final rate = _sampleRate!;
+    final base = _baseProfile;
+    final auto = songSettings.autoOctave;
+    final (pass, shift) = await _compute(
+      () => _passFor(song, base, auto, rate),
+    );
+    autoShift = shift;
     final p = effectiveProfile;
-    final pass = await _compute(() => EventPass.run(song, p, rate));
     if (state == PlayerState.playing) {
       _applyLive(pass, p.music.tempo);
     } else {

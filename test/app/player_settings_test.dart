@@ -5,6 +5,7 @@ import 'package:tesla_midi/app/output/arm_controller.dart';
 import 'package:tesla_midi/app/player/player_controller.dart';
 import 'package:tesla_midi/app/storage/profile_store.dart';
 import 'package:tesla_midi/app/storage/song_settings_store.dart';
+import 'package:tesla_midi/core/midi/smf_writer.dart';
 import 'package:tesla_midi/core/song_settings.dart';
 
 import 'player_controller_test.dart'
@@ -217,6 +218,32 @@ void main() {
     expect(q.songName, 'waltz.mid');
     expect(q.state, PlayerState.ready);
     expect(arm.armed, isFalse);
+    q.dispose();
+  });
+
+  test('a high song is shifted by octaves to fit; can be switched off, '
+      'and the choice is remembered', () async {
+    final high = writeSmf([
+      for (var i = 0; i < 8; i++) TuneNote(i * 0.5, 0.45, 76 + i), // E5..B5
+    ]);
+    final p = make();
+    await p.load('high.mid', high);
+    // Bring-up range 60–400 Hz: two octaves down (E3..B3).
+    expect(p.autoShift, -24);
+    expect(p.effectiveProfile.music.transpose, -24);
+
+    await p.setSongSettings(p.songSettings.copyWith(autoOctave: false));
+    expect(p.autoShift, 0);
+    expect(p.effectiveProfile.music.transpose, 0);
+    p.dispose();
+
+    final songs2 = SongSettingsStore(tmp);
+    await songs2.load();
+    songs = songs2;
+    final q = make();
+    await q.load('high.mid', high);
+    expect(q.songSettings.autoOctave, isFalse);
+    expect(q.autoShift, 0);
     q.dispose();
   });
 }

@@ -8,6 +8,7 @@
   - newest
   - outer: top note + bottom note, then newest
 - **Note range:** min/max frequency (default 60–400 Hz). Notes outside are moved by octaves into the range (**fold**, default) or dropped.
+- **Fit song to the note range** (per song, default on; added 2026-10-15 after a device test): before folding, the whole song is shifted by octaves (within ±36 semitones) so the most *played* time falls inside the range; notes are weighted by how long they actually get a voice. Folding each note on its own breaks the melody when a song is wider than the range (neighbours move by different octaves); the shift keeps the intervals and leaves folding for the few notes still outside. Added to the song's transpose. `lib/core/synth/range_fit.dart`.
 - **Transpose:** ±36 semitones.
 - **Channels:** list of MIDI channels in the song with note count and range; mute/solo per channel; channel 10 (drums) muted by default. Solo wins over mute: with any channel soloed, only soloed channels play.
 - **Pitch bend:** on/off; read the RPN 0 bend range (default ±2 semitones).
