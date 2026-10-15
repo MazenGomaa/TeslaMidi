@@ -23,8 +23,9 @@ class SongSettings {
   /// 2026-10-15).
   final bool keyChange;
 
-  /// One voice: skip short low fill-ins between melody notes (default on,
-  /// 2026-10-15; MusicSettings.melodyFocus).
+  /// One voice: skip short low fill-ins between melody notes
+  /// (MusicSettings.melodyFocus). Default off: the user found that deleting
+  /// notes made the rhythm worse (2026-10-15).
   final bool melodyFocus;
 
   /// 0.5–2.0.
@@ -42,7 +43,7 @@ class SongSettings {
     this.transpose = 0,
     this.autoOctave = true,
     this.keyChange = true,
-    this.melodyFocus = true,
+    this.melodyFocus = false,
     this.tempo = 1.0,
     this.muted = const {9},
     this.solo = const {},
@@ -113,7 +114,7 @@ class SongSettings {
       profileId: j['profile'] is String ? j['profile']! as String : null,
       autoOctave: j['autoOctave'] is bool ? j['autoOctave']! as bool : true,
       keyChange: j['keyChange'] is bool ? j['keyChange']! as bool : true,
-      melodyFocus: j['melodyFocus'] is bool ? j['melodyFocus']! as bool : true,
+      melodyFocus: j['melodyFocus'] is bool ? j['melodyFocus']! as bool : false,
       transpose: t is int
           ? t.clamp(-MusicSettings.maxTranspose, MusicSettings.maxTranspose)
           : 0,

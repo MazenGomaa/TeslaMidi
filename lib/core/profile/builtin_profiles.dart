@@ -109,6 +109,31 @@ final List<Profile> builtInProfiles = List.unmodifiable([
       maxDuty: 0.05,
     ),
   ),
+  // Melody and accompaniment together (user, 2026-10-15: one voice sounds
+  // like a different song where they share a channel). Same limits as the
+  // 1-voice RP1-minimum profile; the 1000 BPS cap is shared, so duty stays
+  // 5 %. Pulses closer than the 0.5 ms gap are dropped (≈ 11 % on the
+  // user's songs): two pulses that close would make one burst anyway.
+  Profile(
+    name: 'KB0032 DRSSTC duet, RP1 at minimum',
+    note:
+        'Only with the RP1 on-time knob fully down. 1000 BPS shared by both '
+        'voices.',
+    builtIn: true,
+    music: const MusicSettings(
+      polyphony: 2,
+      priority: VoicePriority.outer,
+      minFrequency: 65,
+      maxFrequency: 988,
+    ),
+    safety: const SafetySettings(
+      maxBps: 1000,
+      allowance: 0.020,
+      minGap: 0.0005,
+      onTime: 50e-6,
+      maxDuty: 0.05,
+    ),
+  ),
   Profile(
     name: 'Square test',
     note: 'Troubleshooting.',

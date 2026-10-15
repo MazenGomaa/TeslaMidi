@@ -55,4 +55,20 @@ void main() {
         .reduce((a, b) => a + b);
     expect(plan.accepted.length, closeTo(expected, 48));
   });
+
+  test('RP1-minimum duet: same limits as the 1-voice profile, 2 voices', () {
+    final one = kb.firstWhere((p) => p.name == 'KB0032 DRSSTC, RP1 at minimum');
+    final duet = kb.firstWhere(
+      (p) => p.name == 'KB0032 DRSSTC duet, RP1 at minimum',
+    );
+    expect(duet.music.polyphony, 2);
+    expect(duet.safety.maxBps, one.safety.maxBps);
+    expect(duet.safety.onTime, one.safety.onTime);
+    expect(duet.safety.maxDuty, one.safety.maxDuty);
+    expect(duet.safety.minGap, one.safety.minGap);
+    expect(
+      (duet.music.minFrequency, duet.music.maxFrequency),
+      (one.music.minFrequency, one.music.maxFrequency),
+    );
+  });
 }

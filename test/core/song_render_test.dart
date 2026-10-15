@@ -37,6 +37,7 @@ void main() {
         'KB0032 DRSSTC',
         'KB0032 DRSSTC duet',
         'KB0032 DRSSTC, RP1 at minimum',
+        'KB0032 DRSSTC duet, RP1 at minimum',
         'Square test',
       ]);
       // RP1 fully down (user's scope, 2026-10-15): same 5 % duty.
@@ -165,6 +166,7 @@ void main() {
         'KB0032 DRSSTC',
         'KB0032 DRSSTC duet',
         'KB0032 DRSSTC, RP1 at minimum',
+        'KB0032 DRSSTC duet, RP1 at minimum',
       ]);
     });
   });
