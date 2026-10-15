@@ -153,6 +153,11 @@ class LiveController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// The last safety decisions of the live synth (developer options); times
+  /// in seconds since live output started.
+  List<({double time, Verdict verdict})> eventLog() =>
+      _synth?.log.toList() ?? const [];
+
   /// Stops live output at once (exact zero: the track is flushed).
   Future<void> stop({String? reason}) async {
     if (_synth == null && _poll == null) return;

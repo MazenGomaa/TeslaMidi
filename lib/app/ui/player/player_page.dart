@@ -411,7 +411,11 @@ class _Meter extends StatelessWidget {
             const SizedBox(width: 8),
             Padding(
               padding: const EdgeInsets.only(bottom: 6),
-              child: Text('BPS of ${limit.round()}'),
+              child: Text(
+                'BPS of ${limit.round()}'
+                '${player.safety.onTime == null ? '' : '   duty ${(s.bps * player.safety.onTime! * 100).toStringAsFixed(1)} %'}',
+                key: const Key('bpsLabel'),
+              ),
             ),
           ],
         ),

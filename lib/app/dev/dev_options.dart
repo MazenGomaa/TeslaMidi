@@ -5,6 +5,7 @@ library;
 
 import 'package:flutter/foundation.dart';
 
+import '../../core/render/waveform_renderer.dart';
 import '../output/audio_output.dart';
 
 enum SampleRateChoice { native, rate44100, rate48000 }
@@ -12,6 +13,7 @@ enum SampleRateChoice { native, rate44100, rate48000 }
 class DevOptions extends ChangeNotifier {
   static const String unlockedKey = 'devUnlocked';
   static const String sampleRateKey = 'devSampleRate';
+  static const String waveformKey = 'devWaveform';
   static const int tapsToUnlock = 7;
 
   final SettingsStore? settings;
@@ -30,8 +32,12 @@ class DevOptions extends ChangeNotifier {
     SampleRateChoice.rate48000 => 48000,
   };
 
+  /// Test waveform instead of the pulse train (signal-design.md §5).
+  TestWaveform waveform = TestWaveform.none;
+
   /// True when any developer option differs from its default.
-  bool get changed => sampleRate != SampleRateChoice.native;
+  bool get changed =>
+      sampleRate != SampleRateChoice.native || waveform != TestWaveform.none;
 
   Future<void> load() async {
     unlocked = await settings?.getString(unlockedKey) == 'true';
@@ -40,6 +46,15 @@ class DevOptions extends ChangeNotifier {
       (c) => c.name == r,
       orElse: () => SampleRateChoice.native,
     );
+    final w = await settings?.getString(waveformKey);
+    waveform = TestWaveform.values.firstWhere(
+      (x) => x.name == w,
+      orElse: () => TestWaveform.none,
+    );
+    if (!unlocked) {
+      sampleRate = SampleRateChoice.native;
+      waveform = TestWaveform.none;
+    }
     notifyListeners();
   }
 
@@ -60,8 +75,10 @@ class DevOptions extends ChangeNotifier {
     unlocked = false;
     _taps = 0;
     sampleRate = SampleRateChoice.native;
+    waveform = TestWaveform.none;
     await settings?.setString(unlockedKey, 'false');
     await settings?.setString(sampleRateKey, sampleRate.name);
+    await settings?.setString(waveformKey, waveform.name);
     notifyListeners();
   }
 
@@ -69,5 +86,11 @@ class DevOptions extends ChangeNotifier {
     sampleRate = c;
     notifyListeners();
     await settings?.setString(sampleRateKey, c.name);
+  }
+
+  Future<void> setWaveform(TestWaveform w) async {
+    waveform = w;
+    notifyListeners();
+    await settings?.setString(waveformKey, w.name);
   }
 }

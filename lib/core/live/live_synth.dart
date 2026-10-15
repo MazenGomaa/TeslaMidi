@@ -90,6 +90,10 @@ class LiveSynth {
   final List<double> _recent = [];
   final Queue<double> _lastSecond = Queue();
 
+  /// The last [logSize] safety decisions (developer options: raw event log).
+  static const int logSize = 200;
+  final Queue<({double time, Verdict verdict})> log = Queue();
+
   LiveSynth(
     Profile profile,
     this.sampleRate, {
@@ -275,6 +279,8 @@ class LiveSynth {
       lastSample = s;
       final verdict = _engine.offer(b);
       counters.count(verdict);
+      log.add((time: b, verdict: verdict));
+      if (log.length > logSize) log.removeFirst();
       if (verdict == Verdict.accepted) {
         _recent.add(b);
         _lastSecond.add(b);

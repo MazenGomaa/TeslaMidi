@@ -6,7 +6,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tesla_midi/app/output/arm_controller.dart';
 import 'package:tesla_midi/app/output/audio_output.dart';
 import 'package:tesla_midi/app/player/player_controller.dart';
+import 'package:tesla_midi/core/render/waveform_renderer.dart';
+import 'package:tesla_midi/core/safety/safety_engine.dart' show Verdict;
 import 'package:tesla_midi/core/song_settings.dart';
+import 'package:tesla_midi/core/tools/test_signals.dart';
 import 'package:tesla_midi/core/render/pulse_renderer.dart';
 
 import '../support/midi_builder.dart';
@@ -163,15 +166,17 @@ void main() {
   late FakeOutput out;
   late ArmController arm;
   late PlayerController player;
+  late FakeFiles files;
   var now = DateTime(2026, 10, 14, 12);
 
   setUp(() {
     now = DateTime(2026, 10, 14, 12);
     out = FakeOutput();
+    files = FakeFiles();
     arm = ArmController(out, clock: () => now);
     player = PlayerController(
       output: out,
-      files: FakeFiles(),
+      files: files,
       arm: arm,
       compute: inline,
     );
@@ -419,6 +424,72 @@ void main() {
       expect(player.graph, isNotNull);
       expect(player.graph!.accepted.reduce((a, b) => a + b), greaterThan(0));
       expect(player.segments, isNotEmpty);
+    });
+  });
+
+  group('developer tools (M4)', () {
+    test(
+      'a test signal loads like a song and plays through the limits',
+      () async {
+        await player.loadTestSignal(TestSignal.fixedRate, rate: 50);
+        expect(player.state, PlayerState.ready);
+        expect(player.songName, contains('50 pulses'));
+        expect(player.graph, isNotNull);
+        await arm.arm();
+        await player.play();
+        await pumpEventQueue();
+        expect(out.writtenFrames, greaterThan(0));
+        // 0.5 s of exact zero first, like every start.
+        expect(out.firstNonZeroFrame.last, greaterThanOrEqualTo(24000));
+      },
+    );
+
+    test('test waveform: the player renders cycles, not pulses', () async {
+      await player.load('song.mid', twoSecondSong());
+      await player.setWaveform(TestWaveform.square);
+      expect(player.effectiveProfile.music.polyphony, 1);
+      await arm.arm();
+      await player.play();
+      await pumpEventQueue();
+      // A square cycle holds +A for half a period (≈ 109 samples at 220 Hz),
+      // far longer than a 150 µs pulse (≈ 7 samples).
+      var run = 0, longest = 0;
+      for (final v in out.samples) {
+        run = v > 0.5 ? run + 1 : 0;
+        if (run > longest) longest = run;
+      }
+      expect(longest, greaterThan(90));
+    });
+
+    test('WAV export saves the rendered song', () async {
+      await player.load('song.mid', twoSecondSong());
+      final msg = await player.exportWav();
+      expect(msg, 'Exported song.wav.');
+      final b = files.saved['song.wav']!;
+      expect(String.fromCharCodes(b.sublist(0, 4)), 'RIFF');
+      // 0.5 s silence + 2 s song at 48 kHz, 16-bit mono.
+      expect(b.length - 44, closeTo(2.5 * 48000 * 2, 4800));
+    });
+
+    test('event log lists decisions up to the play position', () async {
+      await player.load('song.mid', twoSecondSong());
+      await arm.arm();
+      await player.play();
+      await pumpEventQueue();
+      out.playedFrames = 48000; // 0.5 s silence + 0.5 s of song
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+      final log = player.eventLog();
+      expect(log, isNotEmpty);
+      expect(log.last.time, lessThanOrEqualTo(0.5 + 1e-9));
+      expect(log.every((e) => e.verdict == Verdict.accepted), isTrue);
+    });
+
+    test('forced sample rate applies to the next pass', () async {
+      await player.load('song.mid', twoSecondSong());
+      await player.setForcedRate(44100);
+      expect(player.sampleRate, 44100);
+      await player.setForcedRate(null);
+      expect(player.sampleRate, 48000);
     });
   });
 

@@ -152,7 +152,10 @@ class _LivePageState extends State<LivePage> {
                         const SizedBox(width: 8),
                         Padding(
                           padding: const EdgeInsets.only(bottom: 6),
-                          child: Text('BPS of ${limit.round()}'),
+                          child: Text(
+                            'BPS of ${limit.round()}'
+                            '${player.profile.safety.onTime == null ? '' : '   duty ${(live.bps * player.profile.safety.onTime! * 100).toStringAsFixed(1)} %'}',
+                          ),
                         ),
                       ],
                     ),

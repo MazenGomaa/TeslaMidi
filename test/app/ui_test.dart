@@ -132,6 +132,9 @@ void main() {
     await tester.tap(find.byKey(const Key('songSettings')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('channel0')), findsOneWidget);
+    // Pushed pages keep the safety rail (Stop on every screen).
+    expect(find.byKey(const Key('stop')), findsOneWidget);
+    expect(find.byKey(const Key('arm')), findsOneWidget);
     expect(find.byKey(const Key('channel1')), findsOneWidget);
     await tester.tap(find.byKey(const Key('lead1')));
     await settle(tester);
@@ -179,6 +182,50 @@ void main() {
       await tester.pump();
     }
     expect(find.byKey(const Key('openDev')), findsOneWidget);
+    await unmount(tester);
+  });
+
+  testWidgets('developer options: warning strip, test signal into the '
+      'player, turn off', (tester) async {
+    await pumpApp(tester);
+    await tester.tap(find.byKey(const Key('tabMore')));
+    await tester.pump();
+    final version = find.byKey(const Key('version'));
+    await tester.ensureVisible(version);
+    for (var i = 0; i < 7; i++) {
+      await tester.tap(version);
+      await tester.pump();
+    }
+    await tester.tap(find.byKey(const Key('openDev')));
+    await settle(tester);
+    expect(find.byKey(const Key('shellWarning')), findsNothing);
+    await tester.tap(find.byKey(const Key('wave_square')));
+    await settle(tester);
+    expect(find.byKey(const Key('shellWarning')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('wave_none')));
+    await settle(tester);
+    expect(find.byKey(const Key('shellWarning')), findsNothing);
+    await tester.tap(find.byKey(const Key('sigSingle')));
+    await settle(tester);
+    expect(find.text('Test: single pulse every second'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('tabMore')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('openDev')));
+    await settle(tester);
+    final off = find.byKey(const Key('devOff'));
+    await tester.scrollUntilVisible(
+      off,
+      300,
+      scrollable: find
+          .descendant(
+            of: find.byKey(const Key('devList')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.tap(off);
+    await settle(tester);
+    expect(find.byKey(const Key('openDev')), findsNothing);
     await unmount(tester);
   });
 }

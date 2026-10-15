@@ -16,6 +16,7 @@ import 'app/storage/song_settings_store.dart';
 import 'app/ui/app_shell.dart';
 import 'app/ui/library/library_page.dart';
 import 'app/ui/live/live_page.dart';
+import 'app/ui/more/dev_page.dart';
 import 'app/ui/more/more_page.dart';
 import 'app/ui/player/player_page.dart';
 import 'app/ui/profiles/profiles_page.dart';
@@ -102,7 +103,8 @@ class _TeslaMidiAppState extends State<TeslaMidiApp>
     unawaited(arm.disarm('Nothing is output until you arm.'));
     _idle = Timer.periodic(const Duration(seconds: 15), (_) => arm.checkIdle());
     unawaited(volume.load().then((_) => volume.start()));
-    unawaited(dev.load());
+    unawaited(dev.load().then((_) => _applyDev()));
+    dev.addListener(_applyDev);
     player.beforePlay = live.stop;
     // Last profile, then the last song, then an "open with" file (wins).
     unawaited(() async {
@@ -139,6 +141,12 @@ class _TeslaMidiAppState extends State<TeslaMidiApp>
     super.dispose();
   }
 
+  /// Developer options → player (waveform, sample rate).
+  void _applyDev() {
+    unawaited(player.setWaveform(dev.waveform));
+    unawaited(player.setForcedRate(dev.forcedRate));
+  }
+
   /// Stop on every screen: all output to zero at once, then disarm.
   Future<void> _stopAll() async {
     await live.stop();
@@ -152,10 +160,17 @@ class _TeslaMidiAppState extends State<TeslaMidiApp>
       title: 'Tesla MIDI',
       debugShowCheckedModeBanner: false,
       theme: buildTheme(),
-      home: AppShell(
+      builder: (context, child) => AppFrame(
         arm: arm,
-        tab: _tab,
         onStop: _stopAll,
+        warningSource: dev,
+        warning: () => dev.changed
+            ? 'Developer options are changed from their defaults.'
+            : null,
+        child: child!,
+      ),
+      home: AppShell(
+        tab: _tab,
         tabs: [
           ShellTab(
             'Player',
@@ -185,7 +200,18 @@ class _TeslaMidiAppState extends State<TeslaMidiApp>
           ShellTab(
             'More',
             Icons.more_horiz,
-            MorePage(player: player, volume: volume, dev: dev),
+            MorePage(
+              player: player,
+              volume: volume,
+              dev: dev,
+              exportWav: player.exportWav,
+              devPage: (_) => DevPage(
+                dev: dev,
+                player: player,
+                live: live,
+                onLoaded: () => _tab.value = 0,
+              ),
+            ),
           ),
         ],
       ),

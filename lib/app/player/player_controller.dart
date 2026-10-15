@@ -10,6 +10,10 @@ import '../../core/midi/smf_parser.dart';
 import '../../core/profile/builtin_profiles.dart';
 import '../../core/profile/profile.dart';
 import '../../core/render/pulse_renderer.dart';
+import '../../core/render/waveform_renderer.dart';
+import '../../core/safety/safety_engine.dart' show Verdict;
+import '../../core/tools/test_signals.dart';
+import '../../core/tools/wav.dart';
 import '../../core/safety/safety_settings.dart';
 import '../../core/song_render.dart';
 import '../../core/song_settings.dart';
@@ -123,7 +127,152 @@ class PlayerController extends ChangeNotifier {
   String? _songKey;
 
   /// The profile with this song's settings applied: what is rendered.
-  Profile get effectiveProfile => _withShift(_baseProfile, autoShift);
+  /// Test waveforms (developer options) are one voice only.
+  Profile get effectiveProfile {
+    final p = _withShift(_baseProfile, autoShift);
+    return waveform == TestWaveform.none
+        ? p
+        : p.copyWith(music: p.music.copyWith(polyphony: 1), builtIn: p.builtIn);
+  }
+
+  // ---- developer options (music-and-profiles.md §4) ----
+
+  /// Test waveform instead of the pulse train (signal-design.md §5).
+  TestWaveform waveform = TestWaveform.none;
+
+  /// Forced output rate, or null for the device's native rate.
+  int? forcedRate;
+
+  Future<void> setWaveform(TestWaveform w) async {
+    if (waveform == w) return;
+    waveform = w;
+    await _settingsChanged();
+  }
+
+  /// Applies when nothing is playing (the track is opened at one rate).
+  Future<void> setForcedRate(int? rate) async {
+    if (forcedRate == rate) return;
+    forcedRate = rate;
+    if (state == PlayerState.playing) {
+      message = 'The new sample rate applies after Stop.';
+      notifyListeners();
+      return;
+    }
+    _sampleRate = rate ?? await output.nativeSampleRate();
+    if (_song != null) {
+      await _settingsChanged();
+    } else {
+      notifyListeners();
+    }
+  }
+
+  PulseRenderer _rendererFor(RenderPlan plan, Profile p, int rate) =>
+      waveform == TestWaveform.none
+      ? PulseRenderer(p.shape, rate, polarity: polarity)
+      : WaveformRenderer(
+          waveform,
+          p.shape,
+          rate,
+          segments: _pass?.segments ?? const [],
+          songZero: plan.songZero,
+          songStart: plan.songStart,
+          polarity: polarity,
+        );
+
+  /// Loads a bench test signal like a song (same safety engine and output).
+  Future<void> loadTestSignal(TestSignal s, {double rate = 100}) async {
+    if (state == PlayerState.playing || state == PlayerState.loading) return;
+    final r = _sampleRate ??= forcedRate ?? await output.nativeSampleRate();
+    final w = effectiveProfile.shape.width;
+    final pass = switch (s) {
+      TestSignal.singlePulse => singlePulsePass(r, w),
+      TestSignal.fixedRate => fixedRatePass(r, w, rate),
+      TestSignal.sweep => sweepPass(r, w),
+    };
+    _song = null;
+    _channels = null;
+    _songKey = null;
+    _pass = pass;
+    _passTempo = 1;
+    autoShift = 0;
+    songSettings = const SongSettings();
+    songName = switch (s) {
+      TestSignal.singlePulse => 'Test: single pulse every second',
+      TestSignal.fixedRate => 'Test: ${rate.round()} pulses per second',
+      TestSignal.sweep => 'Test: sweep 60 to 1000 Hz',
+    };
+    graph = BpsGraph.from(RenderPlan.from(pass, safety));
+    position = 0;
+    _base = PlaybackStats.zero;
+    state = PlayerState.ready;
+    message = null;
+    notifyListeners();
+  }
+
+  RenderPlan? _lastPlan;
+  double _lastOutTime = 0;
+
+  /// The last [max] safety decisions up to the play position (raw event
+  /// log), newest last; times in song seconds.
+  List<({double time, Verdict verdict})> eventLog({int max = 200}) {
+    final plan = _lastPlan;
+    if (plan == null) return const [];
+    final all =
+        <({double time, Verdict verdict})>[
+            for (final t in plan.accepted) (time: t, verdict: Verdict.accepted),
+            for (final t in plan.droppedGap)
+              (time: t, verdict: Verdict.droppedGap),
+            for (final t in plan.droppedLimit)
+              (time: t, verdict: Verdict.droppedLimit),
+          ].where((e) => e.time <= _lastOutTime).toList()
+          ..sort((a, b) => a.time.compareTo(b.time));
+    final tail = all.length > max ? all.sublist(all.length - max) : all;
+    return [
+      for (final e in tail)
+        (time: e.time - plan.songZero + plan.songStart, verdict: e.verdict),
+    ];
+  }
+
+  /// The whole song as pulse audio (current profile, limits, polarity),
+  /// saved where the user chooses. Returns a message for the user.
+  Future<String> exportWav() async {
+    final pass = _pass;
+    final rate = _sampleRate;
+    if (pass == null || rate == null) return 'Open a song first.';
+    final p = effectiveProfile;
+    final safetyNow = safety;
+    final wave = waveform;
+    final pol = polarity;
+    final bytes = await _compute(() {
+      final plan = RenderPlan.from(pass, safetyNow);
+      final renderer = wave == TestWaveform.none
+          ? PulseRenderer(p.shape, rate, polarity: pol)
+          : WaveformRenderer(
+              wave,
+              p.shape,
+              rate,
+              segments: pass.segments,
+              songZero: plan.songZero,
+              songStart: plan.songStart,
+              polarity: pol,
+            );
+      final tl = PlaybackTimeline(plan, renderer);
+      final mono = Float32List(tl.totalFrames);
+      for (var f = 0; f < mono.length; f += 48000) {
+        final c = tl.chunk(f, 48000);
+        for (var i = 0; i < c.length ~/ 2; i++) {
+          mono[f + i] = c[2 * i];
+        }
+      }
+      return encodeWav16(mono, rate);
+    });
+    final base = (songName ?? 'song').replaceAll(
+      RegExp(r'\.(mid|midi|rmi)$', caseSensitive: false),
+      '',
+    );
+    final ok = await files.save('$base.wav', 'audio/wav', bytes);
+    return ok ? 'Exported $base.wav.' : 'Not saved.';
+  }
 
   /// Octave shift chosen to fit the song into the note range (0 when the
   /// song settings turn it off). Recomputed when the song or profile changes.
@@ -235,7 +384,8 @@ class PlayerController extends ChangeNotifier {
     message = null;
     notifyListeners();
     try {
-      final rate = _sampleRate ??= await output.nativeSampleRate();
+      final rate = _sampleRate ??=
+          forcedRate ?? await output.nativeSampleRate();
       final key = songKey(bytes);
       final remembered = songStore?.get(key);
       // A song opened for the first time remembers the current profile.
@@ -435,7 +585,8 @@ class PlayerController extends ChangeNotifier {
       at: t,
       songAt: songAt,
     );
-    tl.add(at, plan, PulseRenderer(p.shape, rate, polarity: polarity));
+    tl.add(at, plan, _rendererFor(plan, p, rate));
+    _lastPlan = plan;
     _pass = pass;
     _passTempo = tempo;
     if (_allWritten && _nextFrame < tl.totalFrames) {
@@ -500,8 +651,9 @@ class PlayerController extends ChangeNotifier {
     final plan = RenderPlan.from(pass, safety, songStart: position);
     final timeline = PlaybackTimeline(
       plan,
-      PulseRenderer(effectiveProfile.shape, rate, polarity: polarity),
+      _rendererFor(plan, effectiveProfile, rate),
     );
+    _lastPlan = plan;
     final started = await output.start(rate);
     if (started != StartResult.ok) {
       message = started == StartResult.noFocus
@@ -540,6 +692,7 @@ class PlayerController extends ChangeNotifier {
     if (session != _session) return;
     final timeline = _timeline!;
     final outTime = frames / _sampleRate!;
+    _lastOutTime = outTime;
     final s = timeline.statsAt(outTime);
     stats = _sum(_base, s);
     final under = await output.underruns();
