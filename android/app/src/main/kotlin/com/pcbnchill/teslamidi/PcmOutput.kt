@@ -113,6 +113,13 @@ class PcmOutput(private val context: Context) {
         }
     }
 
+    /** Times the track ran out of data since [start] (API 24+). */
+    fun underruns(): Int {
+        synchronized(lock) {
+            return track?.underrunCount ?: 0
+        }
+    }
+
     /** Stops output at once: no fade, buffered audio is discarded. */
     fun stopNow() {
         synchronized(lock) {

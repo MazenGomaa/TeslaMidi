@@ -165,6 +165,11 @@ class PlayerController extends ChangeNotifier {
 
   /// Counters from earlier play segments (before a pause) plus the current one.
   PlaybackStats _base = PlaybackStats.zero;
+
+  /// Output buffer underruns (audible gaps) in this play session, and those
+  /// from earlier segments.
+  int dropouts = 0;
+  int _dropoutBase = 0;
   PlaybackStats stats = PlaybackStats.zero;
 
   SafetySettings get safety => profile.effectiveSafety().settings;
@@ -226,6 +231,7 @@ class PlayerController extends ChangeNotifier {
       await _rememberLastSong(name, bytes);
       position = 0;
       _base = PlaybackStats.zero;
+      dropouts = _dropoutBase = 0;
       stats = PlaybackStats.zero;
       state = PlayerState.ready;
       if (_song!.notes.isEmpty) message = 'This file has no notes.';
@@ -437,6 +443,9 @@ class PlayerController extends ChangeNotifier {
     final outTime = frames / _sampleRate!;
     final s = timeline.statsAt(outTime);
     stats = _sum(_base, s);
+    final under = await output.underruns();
+    if (session != _session) return;
+    dropouts = _dropoutBase + under;
     position = timeline.songTimeAt(outTime).clamp(0, duration).toDouble();
     arm.markOutput();
     if (_allWritten && frames >= timeline.totalFrames) {
@@ -466,6 +475,7 @@ class PlayerController extends ChangeNotifier {
     }
     position = 0;
     _base = PlaybackStats.zero;
+    dropouts = _dropoutBase = 0;
     if (byUser) {
       message = null; // the Arm card shows "Stopped." as the disarm reason
       await arm.disarm('Stopped.');
@@ -481,6 +491,7 @@ class PlayerController extends ChangeNotifier {
     await output.stop();
     if (_timeline != null) {
       _base = stats;
+      _dropoutBase = dropouts;
       _timeline = null;
     }
   }

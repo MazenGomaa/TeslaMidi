@@ -9,7 +9,7 @@ The **Stop** button and the **Arm** state are visible on every screen that can p
    - **Note view** (user request 2026-10-14): see the MIDI notes. Proposed: a scrolling piano roll of the song with a play-head line, notes coloured by channel, notes actually sent to the coil highlighted vs. muted/dropped ones; plus the currently sounding note name and frequency. Exact form to be confirmed with the user.
    - Every seek, rewind and repeat restart follows the resume rule: 0.5 s exact zero, then the safety engine restarts with full buckets (`architecture.md` §3).
    - Output polarity: Normal / Inverted (`signal-design.md` §3a).
-   - Live BPS meter and counters (`safety-engine.md` §5).
+   - Live BPS meter and counters (`safety-engine.md` §5). Plus "Audio dropouts": times the phone ran out of audio (AudioTrack underruns), a diagnostic added 2026-10-15.
    - **Whole-song BPS graph**, computed before play from the event pass (`architecture.md` §3), with the limit line and dropped-pulse regions marked.
 2. **Song settings:** channels (mute/solo, note count, range), transpose, tempo, loop, profile picker.
 3. **Live**

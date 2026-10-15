@@ -19,6 +19,10 @@ abstract class AudioOutput {
   Future<bool> write(Float32List interleavedStereo);
   Future<int> playbackFrames();
 
+  /// Times the output buffer ran empty since [start] (each is an audible
+  /// gap: the app could not feed audio fast enough).
+  Future<int> underruns();
+
   /// Immediate stop: buffered audio is discarded, no fade.
   Future<void> stop();
 
@@ -55,6 +59,10 @@ class PlatformAudioOutput implements AudioOutput {
   @override
   Future<int> playbackFrames() async =>
       await _method.invokeMethod<int>('playbackFrames') ?? 0;
+
+  @override
+  Future<int> underruns() async =>
+      await _method.invokeMethod<int>('underruns') ?? 0;
 
   @override
   Future<void> stop() => _method.invokeMethod('stop');

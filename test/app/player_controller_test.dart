@@ -96,6 +96,10 @@ class FakeOutput implements AudioOutput {
   @override
   Future<int> playbackFrames() async => playedFrames;
 
+  int underrunCount = 0;
+  @override
+  Future<int> underruns() async => underrunCount;
+
   int volume = 10;
   int maxVolume = 15;
   @override
@@ -291,6 +295,26 @@ void main() {
     expect(player.state, PlayerState.playing);
     expect(out.running, isTrue);
   });
+
+  test(
+    'audio dropouts are counted across pause/resume, reset by Stop',
+    () async {
+      await player.load('song.mid', twoSecondSong());
+      await arm.arm();
+      await player.play();
+      out.underrunCount = 2; // the native track reports per start
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+      expect(player.dropouts, 2);
+      await player.pause();
+      out.underrunCount = 0;
+      await player.play();
+      out.underrunCount = 1;
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+      expect(player.dropouts, 3);
+      await player.stop();
+      expect(player.dropouts, 0);
+    },
+  );
 
   test('a malformed file shows a message, no crash', () async {
     await player.load('bad.mid', Uint8List.fromList([1, 2, 3]));

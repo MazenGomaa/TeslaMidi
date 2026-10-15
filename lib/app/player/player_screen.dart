@@ -358,6 +358,8 @@ class _MeterCard extends StatelessWidget {
               s.droppedLimit,
               const Key('droppedLimit'),
             ),
+            // Diagnostic (2026-10-15): gaps where the phone ran out of audio.
+            _counter('Audio dropouts', player.dropouts, const Key('dropouts')),
           ],
         ),
       ),
