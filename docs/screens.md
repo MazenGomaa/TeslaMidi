@@ -13,7 +13,7 @@ The **Stop** button and the **Arm** state are visible on every screen that can p
    - Output polarity: Normal / Inverted (`signal-design.md` §3a).
    - Live BPS meter and counters (`safety-engine.md` §5). Plus "Audio dropouts": times the phone ran out of audio (AudioTrack underruns), a diagnostic added 2026-10-15.
    - **Whole-song BPS graph**, computed before play from the event pass (`architecture.md` §3), with the limit line and dropped-pulse regions marked.
-2. **Song settings:** profile, fit to the note range (As written / Fold each note / Shift song: octaves / Shift song: any key), transpose, tempo, channels (Mute, Solo, Lead, Octave, Level, note count, range), sound (melody only, pitch bend, velocity), loop A–B, reset.
+2. **Song settings:** profile, fit to the note range (As written / Shift song: octaves / Shift song: any key; nothing ever moves single notes), transpose, tempo, channels (Mute, Solo, Lead, Octave, Level, note count, range), sound (pitch bend, velocity), loop A–B, reset.
 3. **Live** (built 2026-10-15; device behaviour UNVERIFIED)
    - On-screen keyboard: 2 octaves, octave buttons to move it (C0–C8), multi-touch, slide between keys; keys holding a voice light up.
    - Input device picker: USB MIDI and Bluetooth LE MIDI.

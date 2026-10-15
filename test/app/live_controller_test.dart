@@ -7,6 +7,7 @@ import 'package:tesla_midi/app/live/midi_source.dart';
 import 'package:tesla_midi/app/output/arm_controller.dart';
 import 'package:tesla_midi/app/output/audio_output.dart';
 import 'package:tesla_midi/app/player/player_controller.dart';
+import 'package:tesla_midi/core/synth/music_settings.dart';
 
 import 'player_controller_test.dart'
     show FakeFiles, FakeOutput, inline, twoSecondSong;
@@ -161,7 +162,9 @@ void main() {
     await live.start();
     final other = player.profiles[1];
     await player.selectProfile(other);
-    expect(live.profile, same(other));
+    expect(live.profile.name, other.name);
+    // Live keeps every note at its pitch, whatever the profile says.
+    expect(live.profile.music.rangeMode, RangeMode.keep);
   });
 
   test('octave buttons move the keyboard and stay in range', () {
@@ -172,5 +175,12 @@ void main() {
       live.shiftOctave(-1);
     }
     expect(live.keyboardBase, 12);
+  });
+
+  test('live never folds a note: above the range it keeps its pitch', () async {
+    await arm.arm();
+    await live.start();
+    live.keyDown(81); // A5 880 Hz, above Bring-up's 400 Hz
+    expect(live.sounding.single.frequency, closeTo(880, 1e-9));
   });
 }

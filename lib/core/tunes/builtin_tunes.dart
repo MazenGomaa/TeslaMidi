@@ -20,7 +20,7 @@ final List<BuiltInTune> builtInTunes = List.unmodifiable([
   BuiltInTune(
     'scale',
     'C major scale',
-    'C3 to C5 and back, one note at a time. Shows folding at the range edges.',
+    'C3 to C5 and back, one note at a time.',
     _scale(),
   ),
   BuiltInTune(

@@ -161,8 +161,6 @@ String fitText(FitMode fit, int shift) {
   switch (fit) {
     case FitMode.asWritten:
       return 'As written (no fitting)';
-    case FitMode.fold:
-      return 'Notes outside the range folded';
     case FitMode.octaves:
     case FitMode.anyKey:
       break;

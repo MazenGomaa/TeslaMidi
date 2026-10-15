@@ -36,7 +36,6 @@ class _ProfileEditorState extends State<ProfileEditor> {
   late final note = TextEditingController(text: p.note);
   late int voices = p.music.polyphony;
   late VoicePriority priority = p.music.priority;
-  late RangeMode rangeMode = p.music.rangeMode;
   late final minHz = _num(p.music.minFrequency);
   late final maxHz = _num(p.music.maxFrequency);
   late final maxBps = _num(p.safety.maxBps);
@@ -74,7 +73,6 @@ class _ProfileEditorState extends State<ProfileEditor> {
       music: p.music.copyWith(
         polyphony: voices,
         priority: priority,
-        rangeMode: rangeMode,
         minFrequency: _d(minHz) ?? p.music.minFrequency,
         maxFrequency: _d(maxHz) ?? p.music.maxFrequency,
       ),
@@ -252,19 +250,6 @@ class _ProfileEditorState extends State<ProfileEditor> {
               ),
               const SizedBox(width: 8),
               Expanded(child: _field(maxHz, 'Highest note', unit: 'Hz')),
-            ],
-          ),
-          Row(
-            children: [
-              const Expanded(child: Text('Notes outside the range')),
-              SegmentedButton<RangeMode>(
-                segments: const [
-                  ButtonSegment(value: RangeMode.fold, label: Text('Fold')),
-                  ButtonSegment(value: RangeMode.drop, label: Text('Drop')),
-                ],
-                selected: {rangeMode},
-                onSelectionChanged: (v) => setState(() => rangeMode = v.single),
-              ),
             ],
           ),
           const SizedBox(height: 20),

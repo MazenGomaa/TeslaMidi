@@ -11,6 +11,7 @@ import '../../core/live/live_synth.dart';
 import '../../core/live/midi_stream.dart';
 import '../../core/profile/profile.dart';
 import '../../core/safety/safety_engine.dart';
+import '../../core/synth/music_settings.dart';
 import '../output/arm_controller.dart';
 import '../output/audio_output.dart';
 import '../player/player_controller.dart';
@@ -70,8 +71,23 @@ class LiveController extends ChangeNotifier {
   List<MidiDeviceEntry> devices = const [];
   bool scanning = false;
 
-  /// Live uses the player's profile as is (song settings are per file).
-  Profile get profile => player.profile;
+  /// Live uses the player's profile (song settings are per file), with every
+  /// note at its own pitch: no single note is folded or dropped for the
+  /// range (user 2026-10-15); the safety limit thins high notes.
+  Profile get profile {
+    final base = player.profile;
+    if (!identical(base, _liveBase)) {
+      _liveBase = base;
+      _live = base.copyWith(
+        music: base.music.copyWith(rangeMode: RangeMode.keep),
+        builtIn: base.builtIn,
+      );
+    }
+    return _live!;
+  }
+
+  Profile? _liveBase;
+  Profile? _live;
 
   Future<void> refreshDevices() async {
     final m = midi;

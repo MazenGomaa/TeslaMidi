@@ -16,11 +16,9 @@ enum FitMode {
   /// the range are thinned by the safety limit; below it they click.
   asWritten,
 
-  /// No shift; each note outside the range moves by octaves on its own.
-  fold,
-
-  /// The whole song moves by octaves (key kept). No single note is moved:
-  /// notes still outside play as written (user 2026-10-15).
+  /// The whole song moves by octaves (key kept). No single note is ever
+  /// moved: notes still outside play as written (user 2026-10-15: modes that
+  /// move only some notes destroy the song, so there are none).
   octaves,
 
   /// The whole song moves by any number of semitones when that fits
@@ -40,11 +38,6 @@ class SongSettings {
   /// The whole song is shifted ([FitMode.octaves] / [FitMode.anyKey]).
   bool get autoOctave => fit == FitMode.octaves || fit == FitMode.anyKey;
   bool get keyChange => fit == FitMode.anyKey;
-
-  /// One voice: skip short low fill-ins between melody notes
-  /// (MusicSettings.melodyFocus). Default off: the user found that deleting
-  /// notes made the rhythm worse (2026-10-15).
-  final bool melodyFocus;
 
   /// Per-channel controls (MusicSettings.leadChannel / channelOctave /
   /// channelLevel). Level in percent, 0–100.
@@ -71,7 +64,6 @@ class SongSettings {
     this.profileId,
     this.transpose = 0,
     this.fit = FitMode.anyKey,
-    this.melodyFocus = false,
     this.pitchBend = true,
     this.velocity = VelocityMode.ignore,
     this.lead,
@@ -89,7 +81,6 @@ class SongSettings {
     String? profileId,
     int? transpose,
     FitMode? fit,
-    bool? melodyFocus,
     bool? pitchBend,
     VelocityMode? velocity,
     Object? lead = _keep,
@@ -105,7 +96,6 @@ class SongSettings {
     profileId: profileId ?? this.profileId,
     transpose: transpose ?? this.transpose,
     fit: fit ?? this.fit,
-    melodyFocus: melodyFocus ?? this.melodyFocus,
     pitchBend: pitchBend ?? this.pitchBend,
     velocity: velocity ?? this.velocity,
     lead: identical(lead, _keep) ? this.lead : lead as int?,
@@ -125,12 +115,11 @@ class SongSettings {
     tempo: tempo,
     mutedChannels: muted,
     soloChannels: solo,
-    melodyFocus: melodyFocus,
     pitchBend: pitchBend,
     velocity: velocity,
-    // Only "Fold each note" moves single notes; every other choice keeps
-    // each note at its (shifted) written pitch.
-    rangeMode: fit == FitMode.fold ? profile.music.rangeMode : RangeMode.keep,
+    // No single note is ever moved or dropped for the range: every note
+    // plays at its (shifted) written pitch; the safety limit thins high ones.
+    rangeMode: RangeMode.keep,
     leadChannel: lead,
     channelOctave: octave,
     channelLevel: {for (final e in level.entries) e.key: e.value / 100},
@@ -140,7 +129,6 @@ class SongSettings {
     if (profileId != null) 'profile': profileId,
     'transpose': transpose,
     'fit': fit.name,
-    'melodyFocus': melodyFocus,
     'pitchBend': pitchBend,
     'velocity': velocity.name,
     if (lead != null) 'lead': lead,
@@ -182,11 +170,12 @@ class SongSettings {
       profileId: j['profile'] is String ? j['profile']! as String : null,
       fit:
           FitMode.values.where((m) => m.name == j['fit']).firstOrNull ??
+          // "Fold each note" was removed (user 2026-10-15): play as written.
+          (j['fit'] == 'fold' ? FitMode.asWritten : null) ??
           // Settings saved before 2026-10-15: two switches.
           (j['autoOctave'] == false
-              ? FitMode.fold
+              ? FitMode.asWritten
               : (j['keyChange'] == false ? FitMode.octaves : FitMode.anyKey)),
-      melodyFocus: j['melodyFocus'] is bool ? j['melodyFocus']! as bool : false,
       pitchBend: j['pitchBend'] is bool ? j['pitchBend']! as bool : true,
       velocity: VelocityMode.values.firstWhere(
         (v) => v.name == j['velocity'],

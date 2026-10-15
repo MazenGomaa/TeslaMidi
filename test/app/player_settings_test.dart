@@ -233,7 +233,7 @@ void main() {
     expect(p.autoShift, -24);
     expect(p.effectiveProfile.music.transpose, -24);
 
-    await p.setSongSettings(p.songSettings.copyWith(fit: FitMode.fold));
+    await p.setSongSettings(p.songSettings.copyWith(fit: FitMode.asWritten));
     expect(p.autoShift, 0);
     expect(p.effectiveProfile.music.transpose, 0);
     p.dispose();
@@ -243,7 +243,7 @@ void main() {
     songs = songs2;
     final q = make();
     await q.load('high.mid', high);
-    expect(q.songSettings.fit, FitMode.fold);
+    expect(q.songSettings.fit, FitMode.asWritten);
     expect(q.autoShift, 0);
     q.dispose();
   });
@@ -270,10 +270,5 @@ void main() {
     await p.setSongSettings(p.songSettings.copyWith(fit: FitMode.asWritten));
     expect(p.autoShift, 0);
     expect(played(), {81, 83, 85, 86, 88});
-
-    await p.setSongSettings(p.songSettings.copyWith(fit: FitMode.fold));
-    expect(p.autoShift, 0);
-    // Each note folded on its own into 60–400 Hz.
-    expect(played().every((n) => n <= 67), isTrue);
   });
 }

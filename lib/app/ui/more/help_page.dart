@@ -98,8 +98,7 @@ class HelpPage extends StatelessWidget {
           h('Song settings'),
           p(
             'Per channel: Mute, Solo, Lead (that channel always gets voice '
-            '1), Octave and Level. Fit song to the note range moves the whole '
-            'song so fewer notes have to be folded. Everything is remembered '
+            '1), Octave and Level. Fit to the note range moves the whole song (never single notes) so most of it fits; As written leaves it alone. Everything is remembered '
             'for each file.',
           ),
         ],

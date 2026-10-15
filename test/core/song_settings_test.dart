@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tesla_midi/app/storage/song_settings_store.dart';
 import 'package:tesla_midi/core/profile/builtin_profiles.dart';
 import 'package:tesla_midi/core/song_settings.dart';
+import 'package:tesla_midi/core/synth/music_settings.dart';
 
 void main() {
   test('song key: FNV-1a 64, stable, differs per content', () {
@@ -60,13 +61,16 @@ void main() {
     expect(SongSettings.fromJson({}).muted, {9}); // default: drums muted
     expect(SongSettings.fromJson({}).fit, FitMode.anyKey);
     // Saved before the fit choice existed: the two switches map over.
-    expect(SongSettings.fromJson({'autoOctave': false}).fit, FitMode.fold);
+    expect(SongSettings.fromJson({'autoOctave': false}).fit, FitMode.asWritten);
+    // "Fold each note" was removed: such songs play as written.
+    expect(SongSettings.fromJson({'fit': 'fold'}).fit, FitMode.asWritten);
     expect(SongSettings.fromJson({'keyChange': false}).fit, FitMode.octaves);
-    expect(SongSettings.fromJson({}).melodyFocus, isFalse);
-    expect(
-      const SongSettings().applyTo(builtInProfiles.first).melodyFocus,
-      isFalse,
-    );
+    // No mode moves or drops single notes for the range.
+    for (final fit in FitMode.values) {
+      final m = SongSettings(fit: fit).applyTo(builtInProfiles.first);
+      expect(m.rangeMode, RangeMode.keep);
+      expect(m.melodyFocus, isFalse);
+    }
     expect(
       SongSettings.fromJson(const SongSettings(fit: FitMode.asWritten).toJson())
           .fit,

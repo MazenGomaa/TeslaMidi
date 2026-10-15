@@ -141,12 +141,6 @@ void main() {
     expect(m.rangeMode, RangeMode.keep);
     final g = generate(song, m);
     expect(g.segments.single.frequency, closeTo(880, 1e-9));
-    // Fold each note (the old "off"): the same note is folded down.
-    final folded = generate(
-      song,
-      const SongSettings(fit: FitMode.fold).applyTo(kb),
-    );
-    expect(folded.segments.single.frequency, closeTo(220, 1e-9));
   });
 
   test('Shift modes move the whole song only: leftovers are not folded', () {
@@ -154,10 +148,6 @@ void main() {
       final m = SongSettings(fit: fit).applyTo(kb);
       expect(m.rangeMode, RangeMode.keep, reason: '$fit');
     }
-    expect(
-      const SongSettings(fit: FitMode.fold).applyTo(kb).rangeMode,
-      RangeMode.fold,
-    );
     // A song wider than KB0032's range (36–67): G3..C#6 shifted −24 still
     // leaves its top above the range; that top note keeps its interval.
     final song = parseMidi(

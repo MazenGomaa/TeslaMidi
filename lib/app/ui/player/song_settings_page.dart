@@ -17,7 +17,6 @@ import 'player_page.dart' show fitText, formatTime;
 
 const _fitLabels = {
   FitMode.asWritten: 'As written',
-  FitMode.fold: 'Fold each note',
   FitMode.octaves: 'Shift song: octaves',
   FitMode.anyKey: 'Shift song: any key',
 };
@@ -26,9 +25,6 @@ const _fitHelp = {
   FitMode.asWritten:
       'Every note at its written pitch. Notes above the profile\'s range are '
       'thinned by the safety limit; very low ones click.',
-  FitMode.fold:
-      'Notes outside the range move by octaves, one by one. Can break the '
-      'melody.',
   FitMode.octaves:
       'The whole song moves by octaves so most of it fits; the key stays. No '
       'single note is moved: notes still outside play as written.',
@@ -47,7 +43,6 @@ class SongSettingsPage extends StatelessWidget {
       listenable: player,
       builder: (context, _) {
         final s = player.songSettings;
-        final oneVoice = player.profile.music.polyphony == 1;
         void set(SongSettings n) => player.setSongSettings(n);
         final t = Theme.of(context).textTheme;
         Widget section(String title) => Padding(
@@ -147,22 +142,6 @@ class SongSettingsPage extends StatelessWidget {
                 const SizedBox(height: 6),
               ],
               section('Sound'),
-              SwitchListTile(
-                key: const Key('melodyFocus'),
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Melody only'),
-                subtitle: Text(
-                  oneVoice
-                      ? 'Skips short low notes between melody notes. Can make '
-                            'the rhythm gappy.'
-                      : 'For 1-voice profiles only.',
-                ),
-                value: s.melodyFocus,
-                onChanged: oneVoice
-                    ? (v) => set(s.copyWith(melodyFocus: v))
-                    : null,
-              ),
               SwitchListTile(
                 key: const Key('pitchBend'),
                 dense: true,
