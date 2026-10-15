@@ -90,7 +90,7 @@ class _VolumeLevel extends StatelessWidget {
             Expanded(
               child: Text(
                 'Warn from volume $step of ${volume.max} '
-                '(now ${volume.current})',
+                '(${(step / volume.max * 100).round()} %, now ${volume.current})',
                 key: const Key('volumeLevel'),
               ),
             ),

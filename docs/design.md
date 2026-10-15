@@ -1,6 +1,6 @@
 # App design and layout
 
-Planned with the `frontend-design` skill (`.claude/skills/frontend-design/`), 2026-10-14. **Status: proposed, waiting for the user's approval.** The Flutter UI is built from this file; change this file first.
+Planned with the `frontend-design` skill (`.claude/skills/frontend-design/`), 2026-10-14. **Status: approved with changes (user, 2026-10-15): dark panel. Open: Arm two-step on every arm or only the first.** The Flutter UI is built from this file; change this file first.
 
 ## 1. Brief
 - **Subject:** a controller for a musical Tesla coil. It turns MIDI into interrupter pulses that switch kilowatts at high voltage.
@@ -10,7 +10,7 @@ Planned with the `frontend-design` skill (`.claude/skills/frontend-design/`), 20
 
 ## 2. First pass (rejected), and why
 The first draft was a dark UI everywhere with one violet accent, monospace numbers, and meta lines joined by middle dots. Reviewed against the skill's list of generic defaults, it matches two of them: near-black ground with one bright accent, and template chrome (mono data labels, "A · B · C" strings). It could belong to any audio app. Revised below:
-- The **only dark area is the display**, like the scope's screen. The rest is a light instrument-grey front panel, so the phone reads like the gear on the bench.
+- The display is the **darkest** area, framed like the scope's screen, set in a dark instrument-grey front panel. (The first revision used a light panel; the user chose dark, 2026-10-15, which suits dim rooms with the coil running. The panel stays grey, not near-black, and colour still only reports state.)
 - **Signal colours come from the owner's scope:** channel-1 yellow for what is sent, channel-2 cyan for the play-head and the second voice. What the app shows matches what the scope shows.
 - **Monospace dropped.** Numbers use tabular figures of the UI face, so they do not jump.
 - **No middle-dot strings and no all-caps labels.** Legends are sentence case, like a modern front panel.
@@ -19,15 +19,17 @@ The first draft was a dark UI everywhere with one violet accent, monospace numbe
 **Colour** (each has one job):
 | Name | Hex | Job |
 |---|---|---|
-| Panel | `#D6D9DC` | the app's ground: a cool instrument grey, not cream |
-| Legend | `#23282C` | text and icons on the panel (10.5:1 on Panel) |
-| Display | `#11161A` | the note view / scope area only |
-| Trace yellow | `#F2D43D` | sent notes and pulses (scope channel 1; 12.4:1 on Display) |
-| Trace cyan | `#45CFE0` | play-head, second voice, and readouts on the display (scope channel 2; 9.8:1 on Display) |
-| Hazard orange | `#F76707` | **armed**: output can reach the coil (Legend text on it: 4.9:1) |
-| Stop red | `#C92A2A` | Stop button and "dropped by limit" only (white text: 5.5:1) |
+| Panel | `#23292E` | the app's ground: dark instrument grey (**dark is the default**, user 2026-10-15) |
+| Legend | `#E4E7EA` | text and icons on the panel (11.9:1); secondary text `#9AA3AB` (5.7:1) |
+| Display | `#0C1013` | the note view / scope area only, framed by a 1 px `#3A4249` line (the panel and display are close in lightness) |
+| Trace yellow | `#F2D43D` | sent notes and pulses (scope channel 1; 13.0:1 on Display) |
+| Trace cyan | `#45CFE0` | play-head, second voice, and readouts on the display (scope channel 2; 10.2:1 on Display) |
+| Hazard orange | `#F76707` | **armed**: output can reach the coil (text on it `#14181B`: 5.9:1; 4.8:1 against the panel) |
+| Stop red | `#D63333` | Stop button and "dropped by limit" only (white text 4.8:1; 3.1:1 against the panel) |
 
-Supporting: graticule lines `#2A3238` on Display (deliberately faint, never carries information); faded notes = their trace colour at 35 % with a 1 px outline; panel dividers `#B9BEC2`. Colour means state; nothing is coloured for decoration.
+**Day panel** (optional, later; the first plan): Panel `#D6D9DC`, Legend `#23282C` (10.5:1), Stop red `#C92A2A`, same display and traces. Not built until asked for.
+
+Supporting: graticule lines `#252D33` on Display (deliberately faint, never carries information); faded notes = their trace colour at 35 % with a 1 px outline; panel dividers `#3A4249`. Colour means state; nothing is coloured for decoration.
 
 **Type:** one family, **Barlow** (OFL, bundled in the app, no network). Its DIN-like industrial lettering fits panel legends.
 - Barlow Semi Condensed 500 for legends and labels (13/16 px), Barlow 400/600 for body and values, Barlow 700 for the two words that matter: Arm and Stop.
@@ -103,5 +105,5 @@ Disarming is one tap (on the switch or Stop); arming always takes two deliberate
 Disarmed (default) · cover lifted · armed idle · armed playing · paused (still armed) · stopped by Stop (disarmed, reason shown) · stopped by an event (reason banner) · no file (empty state: "Open a MIDI file" and the built-in tunes) · bad file (the parser's message and "Open another file") · volume warning.
 
 ## 8. Open points for the user
-- Light panel by day; is a **night panel** variant needed for dark rooms (panel `#2B3034`, legends `#D6D9DC`, same display)? Proposed: follow the phone's dark mode.
+- ~~Night panel~~: decided, dark is the default (2026-10-15).
 - The two-step guarded Arm adds a tap. OK for every arm, or only the first after app start?

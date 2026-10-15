@@ -58,10 +58,20 @@ class PlayerController extends ChangeNotifier {
     polarity = saved == OutputPolarity.inverted.name
         ? OutputPolarity.inverted
         : OutputPolarity.normal;
+    // The last profile used, so the app starts where it was left.
+    final last = await settings?.getString(lastProfileKey);
+    final entry = last == null
+        ? null
+        : profileEntries.where((e) => e.id == last).firstOrNull;
+    if (entry != null) {
+      profile = entry.profile;
+      profileId = entry.id;
+    }
     notifyListeners();
   }
 
   static const String polarityKey = 'outputPolarity';
+  static const String lastProfileKey = 'lastProfile';
 
   Future<void> setPolarity(OutputPolarity p) async {
     if (state == PlayerState.playing || state == PlayerState.loading) return;
@@ -151,7 +161,8 @@ class PlayerController extends ChangeNotifier {
       final rate = _sampleRate ??= await output.nativeSampleRate();
       final key = songKey(bytes);
       final remembered = songStore?.get(key);
-      songSettings = remembered ?? const SongSettings();
+      // A song opened for the first time remembers the current profile.
+      songSettings = remembered ?? SongSettings(profileId: profileId);
       final saved = remembered?.profileId;
       final entry = saved == null
           ? null
@@ -197,6 +208,7 @@ class PlayerController extends ChangeNotifier {
             )
             .id;
     songSettings = songSettings.copyWith(profileId: profileId);
+    await settings?.setString(lastProfileKey, profileId);
     await _saveSongSettings();
     await _settingsChanged();
   }

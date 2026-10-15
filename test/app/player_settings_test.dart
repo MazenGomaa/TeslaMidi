@@ -8,7 +8,7 @@ import 'package:tesla_midi/app/storage/song_settings_store.dart';
 import 'package:tesla_midi/core/song_settings.dart';
 
 import 'player_controller_test.dart'
-    show FakeFiles, FakeOutput, inline, twoSecondSong;
+    show FakeFiles, FakeOutput, FakeSettings, inline, twoSecondSong;
 
 void main() {
   late Directory tmp;
@@ -143,5 +143,39 @@ void main() {
     expect(p.songSettings.muted, {9});
     expect(p.songSettings.repeat, RepeatMode.off);
     p.dispose();
+  });
+
+  test('profile picked BEFORE opening a song is remembered for it and for '
+      'the next app start (device check M2a, 2026-10-15)', () async {
+    final settings = FakeSettings();
+    PlayerController makeWith() => PlayerController(
+      output: out,
+      files: FakeFiles(),
+      arm: arm,
+      settings: settings,
+      profileStore: profiles,
+      songStore: songs,
+      compute: inline,
+    );
+    final p = makeWith();
+    await p.loadSettings();
+    final kb = p.profileEntries.firstWhere(
+      (e) => e.profile.name == 'KB0032 DRSSTC duet',
+    );
+    await p.selectProfile(kb.profile, id: kb.id); // no song yet
+    await p.load('song.mid', twoSecondSong());
+    p.dispose();
+
+    // "Close and reopen the app": new stores read from disk.
+    final songs2 = SongSettingsStore(tmp);
+    await songs2.load();
+    songs = songs2;
+    final q = makeWith();
+    await q.loadSettings();
+    expect(q.profile.name, 'KB0032 DRSSTC duet'); // last profile restored
+    await q.selectProfile(q.profiles.first); // user switches to Bring-up
+    await q.load('song.mid', twoSecondSong()); // reopening the song...
+    expect(q.profile.name, 'KB0032 DRSSTC duet'); // ...restores its profile
+    q.dispose();
   });
 }
