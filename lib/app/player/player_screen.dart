@@ -221,10 +221,14 @@ class _SongCard extends StatelessWidget {
             DropdownButtonFormField<Profile>(
               key: const Key('profile'),
               initialValue: p,
+              isExpanded: true, // long names shorten instead of overflowing
               decoration: const InputDecoration(labelText: 'Profile'),
               items: [
                 for (final x in player.profiles)
-                  DropdownMenuItem(value: x, child: Text(x.name)),
+                  DropdownMenuItem(
+                    value: x,
+                    child: Text(x.name, overflow: TextOverflow.ellipsis),
+                  ),
               ],
               onChanged: busy
                   ? null

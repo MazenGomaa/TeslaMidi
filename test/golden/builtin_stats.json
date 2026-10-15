@@ -41,6 +41,12 @@
     "droppedGap": 0,
     "droppedLimit": 0
   },
+  "scale × KB0032 DRSSTC, RP1 at minimum": {
+    "events": 3708,
+    "sent": 3708,
+    "droppedGap": 0,
+    "droppedLimit": 0
+  },
   "melody_bass × Bring-up": {
     "events": 4745,
     "sent": 4745,
@@ -83,6 +89,12 @@
     "droppedGap": 298,
     "droppedLimit": 150
   },
+  "melody_bass × KB0032 DRSSTC, RP1 at minimum": {
+    "events": 5510,
+    "sent": 5510,
+    "droppedGap": 0,
+    "droppedLimit": 0
+  },
   "chords × Bring-up": {
     "events": 4984,
     "sent": 4984,
@@ -124,5 +136,11 @@
     "sent": 6154,
     "droppedGap": 1092,
     "droppedLimit": 1040
+  },
+  "chords × KB0032 DRSSTC, RP1 at minimum": {
+    "events": 4984,
+    "sent": 4984,
+    "droppedGap": 0,
+    "droppedLimit": 0
   }
 }

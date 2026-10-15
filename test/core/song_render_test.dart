@@ -36,8 +36,25 @@ void main() {
         'Chords (careful)',
         'KB0032 DRSSTC',
         'KB0032 DRSSTC duet',
+        'KB0032 DRSSTC, RP1 at minimum',
         'Square test',
       ]);
+      // RP1 fully down (user's scope, 2026-10-15): same 5 % duty.
+      final low = byName['KB0032 DRSSTC, RP1 at minimum']!;
+      expect(
+        (
+          low.music.polyphony,
+          low.music.minFrequency,
+          low.music.maxFrequency,
+          low.safety.maxBps,
+          low.safety.onTime,
+          low.safety.maxDuty,
+          low.safety.minGap,
+        ),
+        (1, 65, 988, 1000, 50e-6, 0.05, 0.0005),
+      );
+      expect(low.safety.effectiveMaxBps, closeTo(1000, 1e-9));
+      expect(low.thinningNote, isNull);
       for (final name in ['KB0032 DRSSTC', 'KB0032 DRSSTC duet']) {
         final k = byName[name]!;
         expect(k.music.minFrequency, 65);
@@ -147,6 +164,7 @@ void main() {
         'Chords (careful)',
         'KB0032 DRSSTC',
         'KB0032 DRSSTC duet',
+        'KB0032 DRSSTC, RP1 at minimum',
       ]);
     });
   });

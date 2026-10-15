@@ -331,6 +331,7 @@ void main() {
       'Chords (careful)',
       'KB0032 DRSSTC',
       'KB0032 DRSSTC duet',
+      'KB0032 DRSSTC, RP1 at minimum',
     ]);
   });
 

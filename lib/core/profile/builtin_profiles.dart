@@ -90,6 +90,25 @@ final List<Profile> builtInProfiles = List.unmodifiable([
       maxDuty: 0.05,
     ),
   ),
+  // Same 5 % duty with RP1 fully down (user's scope, 2026-10-15: 37–47 µs
+  // at RP1 minimum, 257–258 µs at maximum). On-time 50 µs = 47 µs worst
+  // case + up to one feedback half-cycle in the driver. 5 % / 50 µs =
+  // 1000 BPS, so one voice reaches B5 (988 Hz) without thinning.
+  Profile(
+    name: 'KB0032 DRSSTC, RP1 at minimum',
+    note:
+        'Only with the RP1 on-time knob fully down. At RP1 ½ this profile '
+        'would run at ≈ 12 % duty.',
+    builtIn: true,
+    music: const MusicSettings(minFrequency: 65, maxFrequency: 988),
+    safety: const SafetySettings(
+      maxBps: 1000,
+      allowance: 0.020,
+      minGap: 0.0005,
+      onTime: 50e-6,
+      maxDuty: 0.05,
+    ),
+  ),
   Profile(
     name: 'Square test',
     note: 'Troubleshooting.',
