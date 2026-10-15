@@ -19,11 +19,12 @@ enum FitMode {
   /// No shift; each note outside the range moves by octaves on its own.
   fold,
 
-  /// The whole song moves by octaves (key kept); leftovers are folded.
+  /// The whole song moves by octaves (key kept). No single note is moved:
+  /// notes still outside play as written (user 2026-10-15).
   octaves,
 
   /// The whole song moves by any number of semitones when that fits
-  /// clearly better (new key); leftovers are folded.
+  /// clearly better (new key). Leftovers play as written, like [octaves].
   anyKey,
 }
 
@@ -127,9 +128,9 @@ class SongSettings {
     melodyFocus: melodyFocus,
     pitchBend: pitchBend,
     velocity: velocity,
-    rangeMode: fit == FitMode.asWritten
-        ? RangeMode.keep
-        : profile.music.rangeMode,
+    // Only "Fold each note" moves single notes; every other choice keeps
+    // each note at its (shifted) written pitch.
+    rangeMode: fit == FitMode.fold ? profile.music.rangeMode : RangeMode.keep,
     leadChannel: lead,
     channelOctave: octave,
     channelLevel: {for (final e in level.entries) e.key: e.value / 100},

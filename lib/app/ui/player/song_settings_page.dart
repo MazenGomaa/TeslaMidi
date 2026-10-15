@@ -30,10 +30,11 @@ const _fitHelp = {
       'Notes outside the range move by octaves, one by one. Can break the '
       'melody.',
   FitMode.octaves:
-      'The whole song moves by octaves so most of it fits; the key stays.',
+      'The whole song moves by octaves so most of it fits; the key stays. No '
+      'single note is moved: notes still outside play as written.',
   FitMode.anyKey:
-      'The whole song moves by semitones when that fits clearly better '
-      '(new key, same tune).',
+      'The whole song moves by semitones when that fits clearly better (new '
+      'key, same tune). No single note is moved.',
 };
 
 class SongSettingsPage extends StatelessWidget {

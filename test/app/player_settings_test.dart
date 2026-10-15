@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tesla_midi/app/output/arm_controller.dart';
@@ -245,5 +246,34 @@ void main() {
     expect(q.songSettings.fit, FitMode.fold);
     expect(q.autoShift, 0);
     q.dispose();
+  });
+
+  test('fit modes through the player: the whole song moves, not single '
+      'notes', () async {
+    final p = make();
+    // A melody A5..E6 (880–1319 Hz), above Bring-up's 60–400 Hz.
+    final bytes = writeSmf([
+      for (final (i, n) in [81, 83, 85, 86, 88].indexed)
+        TuneNote(i * 1.0, 0.9, n),
+    ]);
+    await p.load('high.mid', bytes);
+    Set<int> played() => {
+      for (final s in p.segments)
+        (69 + 12 * (log(s.frequency / 440) / ln2)).round(),
+    };
+
+    await p.setSongSettings(p.songSettings.copyWith(fit: FitMode.octaves));
+    // Whole song down 2 octaves: every note keeps its interval.
+    expect(p.autoShift, -24);
+    expect(played(), {57, 59, 61, 62, 64});
+
+    await p.setSongSettings(p.songSettings.copyWith(fit: FitMode.asWritten));
+    expect(p.autoShift, 0);
+    expect(played(), {81, 83, 85, 86, 88});
+
+    await p.setSongSettings(p.songSettings.copyWith(fit: FitMode.fold));
+    expect(p.autoShift, 0);
+    // Each note folded on its own into 60–400 Hz.
+    expect(played().every((n) => n <= 67), isTrue);
   });
 }

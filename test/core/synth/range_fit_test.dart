@@ -148,4 +148,32 @@ void main() {
     );
     expect(folded.segments.single.frequency, closeTo(220, 1e-9));
   });
+
+  test('Shift modes move the whole song only: leftovers are not folded', () {
+    for (final fit in [FitMode.octaves, FitMode.anyKey]) {
+      final m = SongSettings(fit: fit).applyTo(kb);
+      expect(m.rangeMode, RangeMode.keep, reason: '$fit');
+    }
+    expect(
+      const SongSettings(fit: FitMode.fold).applyTo(kb).rangeMode,
+      RangeMode.fold,
+    );
+    // A song wider than KB0032's range (36–67): G3..C#6 shifted −24 still
+    // leaves its top above the range; that top note keeps its interval.
+    final song = parseMidi(
+      writeSmf([
+        for (var n = 55; n <= 85; n += 5) TuneNote((n - 55) * 0.3, 0.25, n),
+      ]),
+    );
+    final m = const SongSettings(fit: FitMode.octaves).applyTo(kb);
+    final shift = bestShift(song, m);
+    final g = generate(song, m.copyWith(transpose: shift));
+    for (final seg in g.segments) {
+      expect(
+        seg.frequency,
+        closeTo(noteFrequency(seg.note, transpose: shift), 1e-6),
+        reason: 'note ${seg.note} moved on its own',
+      );
+    }
+  });
 }

@@ -103,6 +103,7 @@ class PlayerPage extends StatelessWidget {
                     position: player.position,
                     playing: player.state == PlayerState.playing,
                     audible: player.effectiveProfile.music.audible,
+                    shownNote: _shownNote(player),
                   ),
                 ),
                 _Seek(player: player),
@@ -116,6 +117,13 @@ class PlayerPage extends StatelessWidget {
       },
     );
   }
+}
+
+/// Written note → where it plays before any folding: transpose + fit
+/// shift (both in the effective transpose) + channel octave.
+int Function(int, int) _shownNote(PlayerController player) {
+  final m = player.effectiveProfile.music;
+  return (ch, note) => note + m.transpose + 12 * m.octaveOf(ch);
 }
 
 class _Banner extends StatelessWidget {

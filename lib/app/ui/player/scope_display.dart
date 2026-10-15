@@ -27,6 +27,10 @@ class ScopeDisplay extends StatefulWidget {
   final bool playing;
   final bool Function(int channel) audible;
 
+  /// Where a written note is drawn: after transpose, the song's fit shift
+  /// and the channel octave (so a whole-song shift moves everything).
+  final int Function(int channel, int note) shownNote;
+
   /// Seconds shown across the width.
   final double window;
 
@@ -39,8 +43,11 @@ class ScopeDisplay extends StatefulWidget {
     required this.position,
     required this.playing,
     required this.audible,
+    this.shownNote = _asWritten,
     this.window = 6,
   });
+
+  static int _asWritten(int channel, int note) => note;
 
   @override
   State<ScopeDisplay> createState() => _ScopeDisplayState();
@@ -121,6 +128,7 @@ class _ScopeDisplayState extends State<ScopeDisplay>
                 position: pos,
                 window: widget.window,
                 audible: widget.audible,
+                shownNote: widget.shownNote,
               ),
             ),
           ),
@@ -183,6 +191,7 @@ class _RollPainter extends CustomPainter {
   final double position;
   final double window;
   final bool Function(int channel) audible;
+  final int Function(int channel, int note) shownNote;
 
   _RollPainter({
     required this.song,
@@ -192,6 +201,7 @@ class _RollPainter extends CustomPainter {
     required this.position,
     required this.window,
     required this.audible,
+    required this.shownNote,
   });
 
   static const double stripHeight = 36;
@@ -215,12 +225,14 @@ class _RollPainter extends CustomPainter {
     if (s != null && s.notes.isNotEmpty) {
       var lo = 127, hi = 0;
       for (final n in s.notes) {
-        lo = math.min(lo, n.note);
-        hi = math.max(hi, n.note);
+        final k = shownNote(n.channel, n.note);
+        lo = math.min(lo, k);
+        hi = math.max(hi, k);
       }
       for (final seg in segments) {
-        lo = math.min(lo, seg.note);
-        hi = math.max(hi, seg.note);
+        final k = _playedNote(seg);
+        lo = math.min(lo, k);
+        hi = math.max(hi, k);
       }
       lo -= 1;
       hi += 1;
@@ -243,11 +255,17 @@ class _RollPainter extends CustomPainter {
             ? Tokens.faded(col)
             : col.withValues(alpha: 0.12);
         canvas.drawRect(
-          Rect.fromLTWH(x(a), y(n.note), math.max(1, (b - a) * pxPerSec), h),
+          Rect.fromLTWH(
+            x(a),
+            y(shownNote(n.channel, n.note)),
+            math.max(1, (b - a) * pxPerSec),
+            h,
+          ),
           fill,
         );
       }
-      // Notes that got a voice: solid.
+      // Notes that got a voice: solid, at the pitch actually played (a
+      // folded note shows where it sounds).
       for (final seg in segments) {
         if (seg.end < t0) continue;
         if (seg.start > tEnd) break; // sorted by start
@@ -255,7 +273,7 @@ class _RollPainter extends CustomPainter {
         canvas.drawRect(
           Rect.fromLTWH(
             x(seg.start),
-            y(seg.note),
+            y(_playedNote(seg)),
             math.max(1, (seg.end - seg.start) * pxPerSec),
             h,
           ),
@@ -316,5 +334,6 @@ class _RollPainter extends CustomPainter {
       old.song != song ||
       old.segments != segments ||
       old.graph != graph ||
-      old.tempo != tempo;
+      old.tempo != tempo ||
+      old.shownNote != shownNote;
 }
