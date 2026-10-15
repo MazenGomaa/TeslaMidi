@@ -10,6 +10,7 @@ import 'dart:math' as math;
 import '../midi/midi_song.dart';
 import 'music_settings.dart';
 import 'note_mapper.dart';
+import 'voice_choice.dart';
 
 /// One burst wanted by one voice, before merging.
 class Burst {
@@ -20,11 +21,15 @@ class Burst {
   const Burst(this.time, this.note, this.channel, this.velocity);
 }
 
-class _Instance {
+class _Instance implements HeldNote {
+  @override
   final int id;
+  @override
   final int channel;
+  @override
   final int note;
   final int velocity;
+  @override
   final double start;
   double release;
 
@@ -301,11 +306,11 @@ List<_Segment> _run(
     final eligible = ceiling == null
         ? held
         : held.where((i) => i.note > ceiling!).toList();
-    final chosen = _choose(
+    final chosen = chooseVoices(
       eligible,
       settings.polyphony,
       settings.priority,
-      settings.leadChannel,
+      lead: settings.leadChannel,
     );
     final first = chosen.isEmpty ? null : chosen.first;
     if (segments.isEmpty || segments.last.instance != first) {
@@ -411,58 +416,4 @@ List<_Instance> _instances(MidiSong song, MusicSettings settings) {
   }
   result.removeWhere((i) => i.release <= i.start);
   return result;
-}
-
-List<_Instance> _choose(
-  List<_Instance> held,
-  int n,
-  VoicePriority priority,
-  int? lead,
-) {
-  if (held.length <= n) return held.toList();
-  if (lead != null) {
-    // The lead channel's highest note takes voice 1; the rest share the
-    // other voices by the normal priority.
-    _Instance? top;
-    for (final i in held) {
-      if (i.channel == lead && (top == null || i.note > top.note)) top = i;
-    }
-    if (top != null) {
-      final rest = held.where((i) => i != top).toList();
-      return [top, if (n > 1) ..._choose(rest, n - 1, priority, null)];
-    }
-  }
-  int newestFirst(_Instance a, _Instance b) {
-    final c = b.start.compareTo(a.start);
-    return c != 0 ? c : b.id.compareTo(a.id);
-  }
-
-  final sorted = held.toList();
-  switch (priority) {
-    case VoicePriority.highest:
-      sorted.sort((a, b) {
-        final c = b.note.compareTo(a.note);
-        return c != 0 ? c : newestFirst(a, b);
-      });
-      return sorted.take(n).toList();
-    case VoicePriority.lowest:
-      sorted.sort((a, b) {
-        final c = a.note.compareTo(b.note);
-        return c != 0 ? c : newestFirst(a, b);
-      });
-      return sorted.take(n).toList();
-    case VoicePriority.newest:
-      sorted.sort(newestFirst);
-      return sorted.take(n).toList();
-    case VoicePriority.outer:
-      sorted.sort((a, b) {
-        final c = b.note.compareTo(a.note);
-        return c != 0 ? c : newestFirst(a, b);
-      });
-      final picked = <_Instance>[sorted.first];
-      if (n >= 2) picked.add(sorted.last);
-      final rest = sorted.sublist(1, sorted.length - 1)..sort(newestFirst);
-      picked.addAll(rest.take(n - picked.length));
-      return picked;
-  }
 }
