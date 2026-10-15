@@ -1,6 +1,6 @@
 # App design and layout
 
-Planned with the `frontend-design` skill (`.claude/skills/frontend-design/`), 2026-10-14. **Status: approved with changes (user, 2026-10-15): dark panel. Open: Arm two-step on every arm or only the first.** The Flutter UI is built from this file; change this file first.
+Planned with the `frontend-design` skill (`.claude/skills/frontend-design/`), 2026-10-14. **Status: approved with changes (user, 2026-10-15): dark panel; single Arm switch (no guarded two-step); every setting editable while playing, applying at once.** The Flutter UI is built from this file; change this file first.
 
 ## 1. Brief
 - **Subject:** a controller for a musical Tesla coil. It turns MIDI into interrupter pulses that switch kilowatts at high voltage.
@@ -86,13 +86,10 @@ Left-aligned legends, right-aligned numbers. Every screen has the same skeleton:
 - **Profile editor:** fields grouped as Music, Safety, Pulse. Each safety field shows its hard range under it. Errors sit under their field and block Save ("Minimum gap must be at least 0.5 ms for this pulse."). Informational thinning note; one-time notice above 800 BPS. Buttons: "Save profile", "Cancel".
 - **More:** Output (polarity with the rule "the pulse must reach the interrupter going up first", volume warning level as % of the phone's maximum, sample rate read-only), Help, Export WAV (M4), About (version; 7 taps open developer options, M4).
 
-## 5. The one bold thing: the guarded Arm switch
-High-voltage panels guard their arming switches with a flip cover so they cannot be thrown by accident. The Arm control works the same way:
-1. **Disarmed:** a grey cover over the switch, labelled "Arm". The rail shows the reason it is disarmed in plain words ("Stopped", "Output device changed").
-2. **Tap the cover:** it lifts (one short motion, the only animation outside the display) and shows the switch for 3 s.
-3. **Slide the switch:** the rail turns hazard orange, the label reads "Armed: output can reach the coil".
-4. The cover closes again by itself if the switch is not thrown within 3 s.
-Disarming is one tap (on the switch or Stop); arming always takes two deliberate actions. Everything around it stays quiet.
+## 5. The one bold thing: the display
+The scope-style display (piano roll, current note, BPS strip) is where the design spends its boldness; everything around it stays quiet.
+
+**Arm** is a single switch in the safety rail (user, 2026-10-15: no guarded two-step arm). Disarmed: grey, with the reason in plain words ("Stopped", "Output device changed"). Armed: the rail turns hazard orange and reads "Armed: output can reach the coil". Disarming is one tap (switch or Stop).
 
 ## 6. Principles
 1. **Colour is state.** Orange = can reach the coil, red = stop / dropped, yellow and cyan = signal. If a colour has no state to report, the element is grey.
@@ -102,8 +99,8 @@ Disarming is one tap (on the switch or Stop); arming always takes two deliberate
 5. **Restraint.** No gradients, no shadows on cards, no decorative icons. If an element does not report state or take an action, remove it.
 
 ## 7. States to design
-Disarmed (default) · cover lifted · armed idle · armed playing · paused (still armed) · stopped by Stop (disarmed, reason shown) · stopped by an event (reason banner) · no file (empty state: "Open a MIDI file" and the built-in tunes) · bad file (the parser's message and "Open another file") · volume warning.
+Disarmed (default) · armed idle · armed playing · paused (still armed) · stopped by Stop (disarmed, reason shown) · stopped by an event (reason banner) · no file (empty state: "Open a MIDI file" and the built-in tunes) · bad file (the parser's message and "Open another file") · volume warning.
 
 ## 8. Open points for the user
 - ~~Night panel~~: decided, dark is the default (2026-10-15).
-- The two-step guarded Arm adds a tap. OK for every arm, or only the first after app start?
+- ~~Two-step guarded Arm~~: not wanted (2026-10-15); a single switch.

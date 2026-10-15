@@ -226,7 +226,7 @@ class _SongCard extends StatelessWidget {
                 for (final x in player.profiles)
                   DropdownMenuItem(value: x, child: Text(x.name)),
               ],
-              onChanged: playing || busy
+              onChanged: busy
                   ? null
                   : (x) => x == null ? null : player.selectProfile(x),
             ),
@@ -261,7 +261,7 @@ class _SongCard extends StatelessWidget {
                     ),
                   ],
                   selected: {player.polarity},
-                  onSelectionChanged: playing || busy
+                  onSelectionChanged: busy
                       ? null
                       : (v) => player.setPolarity(v.single),
                 ),

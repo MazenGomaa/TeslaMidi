@@ -43,28 +43,43 @@ void main() {
   });
   tearDown(() => tmp.delete(recursive: true));
 
-  test(
-    'settings change while playing: restart with 0.5 s exact zero',
-    () async {
-      final p = make();
-      await p.load('song.mid', twoSecondSong());
-      await arm.arm();
-      await p.play();
-      await pumpFeed();
-      out.playedFrames = 48000; // 1 s played: 0.5 s silence + 0.5 s of song
-      await Future<void>.delayed(PlayerController.pollInterval * 2);
-      expect(p.position, closeTo(0.5, 0.01));
+  test('settings change while playing: applies at once, no silence, no '
+      'restart, position continues', () async {
+    out.aheadLimit = 12000; // ≈ 0.25 s buffer, like the real track
+    final p = make();
+    await p.load('song.mid', twoSecondSong()); // A3 220 Hz for 2 s
+    await arm.arm();
+    await p.play();
+    out.playedFrames = 48000; // 1 s played: 0.5 s silence + 0.5 s of song
+    await Future<void>.delayed(PlayerController.pollInterval * 2);
+    expect(p.position, closeTo(0.5, 0.01));
+    // A chunk already handed to the output is still old audio.
+    final switchFrom = out.samples.length + PlayerController.chunkFrames;
 
-      await p.setSongSettings(p.songSettings.copyWith(transpose: 12));
-      await pumpFeed();
-      expect(out.starts, 2);
-      expect(p.state, PlayerState.playing);
-      // New session: first pulse not before 0.5 s (24000 frames).
-      expect(out.firstNonZeroFrame.last, greaterThanOrEqualTo(24000));
-      expect(p.position, closeTo(0.5, 0.01)); // continues where it was
-      p.dispose();
-    },
-  );
+    await p.setSongSettings(p.songSettings.copyWith(transpose: 7)); // 329.6 Hz
+    out.playedFrames = 200000;
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    expect(out.starts, 1); // no restart
+    // (Playback has now run past the end of the 2 s song: it finished.)
+
+    // Rising edges (zero → positive) and their spacing.
+    final edges = <int>[];
+    for (var i = 1; i < out.samples.length; i++) {
+      if (out.samples[i - 1] == 0 && out.samples[i] > 0) edges.add(i);
+    }
+    final gaps = [
+      for (var i = 1; i < edges.length; i++) edges[i] - edges[i - 1],
+    ];
+    // No silence: never more than one old period between pulses.
+    expect(gaps.reduce((a, b) => a > b ? a : b), lessThan(48000 ~/ 220 + 2));
+    // Old pitch before the switch, new pitch after it.
+    final early = edges.where((e) => e < switchFrom).toList();
+    final late = edges.where((e) => e > switchFrom + 6000).toList();
+    double period(List<int> e) => (e.last - e.first) / (e.length - 1);
+    expect(period(early), closeTo(48000 / 220, 1));
+    expect(period(late), closeTo(48000 / 329.63, 1));
+    p.dispose();
+  });
 
   test(
     'seek while playing restarts there; seek while paused just moves',
@@ -176,6 +191,32 @@ void main() {
     await q.selectProfile(q.profiles.first); // user switches to Bring-up
     await q.load('song.mid', twoSecondSong()); // reopening the song...
     expect(q.profile.name, 'KB0032 DRSSTC duet'); // ...restores its profile
+    q.dispose();
+  });
+
+  test('the last song is reopened at app start, disarmed', () async {
+    final settings = FakeSettings();
+    PlayerController makeWith() => PlayerController(
+      output: out,
+      files: FakeFiles(),
+      arm: arm,
+      settings: settings,
+      profileStore: profiles,
+      songStore: songs,
+      compute: inline,
+    );
+    final p = makeWith();
+    await p.restoreLastSong(); // nothing yet
+    expect(p.song, isNull);
+    await p.load('waltz.mid', twoSecondSong());
+    p.dispose();
+
+    final q = makeWith();
+    await q.loadSettings();
+    await q.restoreLastSong();
+    expect(q.songName, 'waltz.mid');
+    expect(q.state, PlayerState.ready);
+    expect(arm.armed, isFalse);
     q.dispose();
   });
 }

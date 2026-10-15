@@ -49,9 +49,21 @@ class FakeOutput implements AudioOutput {
     return StartResult.ok;
   }
 
+  /// Like the real track's buffer: write() waits while this many frames
+  /// are written but not yet played. Null: no back-pressure.
+  int? aheadLimit;
+
+  /// Channel-0 samples of every accepted write, in order.
+  final samples = <double>[];
+
   @override
   Future<bool> write(Float32List data) async {
     if (gate != null) await gate!.future;
+    while (aheadLimit != null &&
+        running &&
+        writtenFrames - playedFrames >= aheadLimit!) {
+      await Future<void>.delayed(const Duration(milliseconds: 1));
+    }
     if (!nativeArmed || !running) {
       writesWhileDisarmed.add(data.length);
       return false;
@@ -67,6 +79,9 @@ class FakeOutput implements AudioOutput {
     }
     _sessionFrames += data.length ~/ 2;
     writtenFrames += data.length ~/ 2;
+    for (var i = 0; i < data.length; i += 2) {
+      samples.add(data[i]);
+    }
     if (firstNonZero == null) {
       for (final v in data) {
         if (v != 0) {
@@ -351,13 +366,30 @@ void main() {
       pl2.dispose();
     });
 
-    test('cannot change while playing', () async {
+    test('changes while playing apply at once, without a restart', () async {
+      out.aheadLimit = 12000;
       await player.load('song.mid', twoSecondSong());
       await arm.arm();
       await player.play();
-      await pumpEventQueue();
+      out.playedFrames = 36000; // 0.75 s played: pulses are sounding
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      final switchFrom = out.samples.length;
       await player.setPolarity(OutputPolarity.inverted);
-      expect(player.polarity, OutputPolarity.normal);
+      expect(player.polarity, OutputPolarity.inverted);
+      out.playedFrames = 96000;
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(out.starts, 1); // no restart
+      // Before the switch pulses go up first; after it, down first.
+      final before = out.samples
+          .sublist(0, switchFrom)
+          .lastWhere((v) => v != 0);
+      expect(before, isNot(0));
+      final firstUp = out.samples.firstWhere((v) => v != 0);
+      expect(firstUp, greaterThan(0));
+      final after = out.samples
+          .skip(switchFrom + PlayerController.chunkFrames + 1200)
+          .firstWhere((v) => v != 0);
+      expect(after, lessThan(0));
     });
   });
 }

@@ -73,9 +73,13 @@ class _TeslaMidiAppState extends State<TeslaMidiApp>
     // Disarmed on start, on both sides (CLAUDE.md rule 7).
     unawaited(arm.disarm('Nothing is output until you arm.'));
     _idle = Timer.periodic(const Duration(seconds: 15), (_) => arm.checkIdle());
-    unawaited(player.loadSettings());
     unawaited(volume.load().then((_) => volume.start()));
-    unawaited(player.openIncoming());
+    // Last profile, then the last song, then an "open with" file (wins).
+    unawaited(() async {
+      await player.loadSettings();
+      await player.restoreLastSong();
+      await player.openIncoming();
+    }());
   }
 
   @override

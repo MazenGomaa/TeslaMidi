@@ -27,7 +27,8 @@ The **same code** serves:
 
 Re-render rules:
 - Seek or resume: 0.5 s exact zero, then continue from the event pass. Safety state at the new position starts with full buckets (justified by the silence, `safety-engine.md` §4).
-- Changing tempo, transpose, mutes, profile or any music/safety setting during playback: rerun the event pass (or the part after the play position) and re-render chunks from the current position. The audio already queued may finish its current chunk only if it was rendered with limits at least as strict as the new ones; otherwise drop the queue and insert the 0.5 s silence.
+- Changing tempo, transpose, mutes, profile, polarity or any music/safety setting during playback **applies at once, without silence** (user request 2026-10-15): rerun the event pass; the audio already handed to the output finishes (≈ 0.1–0.35 s); then output continues from the same musical position with the new settings. Safety across the change: the safety engine **hands over its state** (bucket levels refilled under the old settings up to the switch and capped at the new sizes, the last accepted pulse kept for the minimum gap; a newly enabled duty limit starts empty), so nothing resets and no burst can follow a change. The switch happens between pulses (a pulse that is sounding finishes first), so no pulse is cut or summed. Property-tested (`test/core/live_switch_test.dart`, `safety_handover_test.dart`). Implementation: `RenderPlan.continued`, `PlaybackTimeline`.
+- Seek and resume still use the 0.5 s silence + full-bucket rule above (a jump, not a change).
 
 WAV export uses the same two passes, written to a file.
 

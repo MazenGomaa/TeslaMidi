@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';
@@ -73,11 +74,13 @@ class PlayerController extends ChangeNotifier {
   static const String polarityKey = 'outputPolarity';
   static const String lastProfileKey = 'lastProfile';
 
+  /// Changes polarity; while playing it applies at once (live switch).
   Future<void> setPolarity(OutputPolarity p) async {
-    if (state == PlayerState.playing || state == PlayerState.loading) return;
+    if (state == PlayerState.loading) return;
     polarity = p;
     notifyListeners();
     await settings?.setString(polarityKey, p.name);
+    if (state == PlayerState.playing) await _liveSwitch();
   }
 
   static Future<T> _isolateRun<T>(T Function() work) => Isolate.run(work);
@@ -113,8 +116,14 @@ class PlayerController extends ChangeNotifier {
     builtIn: profile.builtIn,
   );
 
-  RenderPlan? _plan;
-  PcmChunker? _chunker;
+  /// The current play session's output: one segment per live change.
+  PlaybackTimeline? _timeline;
+
+  /// Next frame to render (frames rendered so far, incl. one in flight).
+  int _nextFrame = 0;
+
+  /// Tempo of the current event pass (positions are in its playback time).
+  double _passTempo = 1.0;
   bool _allWritten = false;
 
   /// Position and duration in playback seconds (tempo applied).
@@ -178,8 +187,10 @@ class PlayerController extends ChangeNotifier {
       });
       _song = result.$1;
       _pass = result.$2;
+      _passTempo = p.music.tempo;
       _songKey = key;
       await _saveSongSettings();
+      await _rememberLastSong(name, bytes);
       position = 0;
       _base = PlaybackStats.zero;
       stats = PlaybackStats.zero;
@@ -241,21 +252,89 @@ class PlayerController extends ChangeNotifier {
     }
   }
 
+  /// Rebuilds the event pass. While playing, the change takes effect at
+  /// once without silence: the safety engine's state carries over and the
+  /// switch happens between pulses (core `RenderPlan.continued`).
   Future<void> _settingsChanged() async {
-    final wasPlaying = state == PlayerState.playing;
-    if (wasPlaying) {
-      await _endSegment();
-      state = PlayerState.paused;
-    }
     final song = _song;
-    if (song != null) {
-      final rate = _sampleRate!;
-      final p = effectiveProfile;
-      _pass = await _compute(() => EventPass.run(song, p, rate));
+    if (song == null) {
+      notifyListeners();
+      return;
+    }
+    final rate = _sampleRate!;
+    final p = effectiveProfile;
+    final pass = await _compute(() => EventPass.run(song, p, rate));
+    if (state == PlayerState.playing) {
+      _applyLive(pass, p.music.tempo);
+    } else {
+      _pass = pass;
+      _passTempo = p.music.tempo;
       position = position.clamp(0.0, duration).toDouble();
     }
     notifyListeners();
-    if (wasPlaying) await play();
+  }
+
+  /// Live switch with the current pass (e.g. polarity changed).
+  Future<void> _liveSwitch() async {
+    final pass = _pass;
+    if (pass != null) _applyLive(pass, _passTempo);
+    notifyListeners();
+  }
+
+  void _applyLive(EventPass pass, double tempo) {
+    final tl = _timeline;
+    final rate = _sampleRate!;
+    if (tl == null) return;
+    final at = tl.switchPoint(_nextFrame);
+    final t = at / rate;
+    // Same musical position in the new pass (tempo may have changed).
+    final songAt = tl.songTimeAt(t) * _passTempo / tempo;
+    final p = effectiveProfile;
+    final plan = RenderPlan.continued(
+      tl.current,
+      pass,
+      p.effectiveSafety().settings,
+      at: t,
+      songAt: songAt,
+    );
+    tl.add(at, plan, PulseRenderer(p.shape, rate, polarity: polarity));
+    _pass = pass;
+    _passTempo = tempo;
+    if (_allWritten && _nextFrame < tl.totalFrames) {
+      // The song got longer (slower tempo) after everything was written.
+      _allWritten = false;
+      unawaited(_feed(_session));
+    }
+  }
+
+  static const String lastSongNameKey = 'lastSongName';
+
+  File? get _lastSongFile {
+    final dir = songStore?.file.parent;
+    return dir == null ? null : File('${dir.path}/last_song.mid');
+  }
+
+  /// Keeps a copy of the last opened song so the app reopens with it.
+  Future<void> _rememberLastSong(String name, Uint8List bytes) async {
+    final f = _lastSongFile;
+    if (f == null) return;
+    try {
+      await f.parent.create(recursive: true);
+      final tmp = File('${f.path}.tmp');
+      await tmp.writeAsBytes(bytes, flush: true);
+      await tmp.rename(f.path);
+      await settings?.setString(lastSongNameKey, name);
+    } on FileSystemException {
+      // Not remembering the last song is not worth an error message.
+    }
+  }
+
+  /// Reopens the last song at app start (output stays disarmed).
+  Future<void> restoreLastSong() async {
+    final f = _lastSongFile;
+    if (_song != null || f == null || !f.existsSync()) return;
+    final name = await settings?.getString(lastSongNameKey) ?? 'Last song';
+    await load(name, await f.readAsBytes());
   }
 
   Future<void> _saveSongSettings() async {
@@ -276,9 +355,9 @@ class PlayerController extends ChangeNotifier {
     final pass = _pass!;
     final rate = _sampleRate!;
     final plan = RenderPlan.from(pass, safety, songStart: position);
-    final chunker = PcmChunker(
+    final timeline = PlaybackTimeline(
       plan,
-      PulseRenderer(profile.shape, rate, polarity: polarity),
+      PulseRenderer(effectiveProfile.shape, rate, polarity: polarity),
     );
     final started = await output.start(rate);
     if (started != StartResult.ok) {
@@ -289,8 +368,8 @@ class PlayerController extends ChangeNotifier {
       return;
     }
     final session = ++_session;
-    _plan = plan;
-    _chunker = chunker;
+    _timeline = timeline;
+    _nextFrame = 0;
     _allWritten = false;
     state = PlayerState.playing;
     message = null;
@@ -301,14 +380,13 @@ class PlayerController extends ChangeNotifier {
   }
 
   Future<void> _feed(int session) async {
-    final chunker = _chunker!;
-    var frame = 0;
-    while (session == _session && frame < chunker.totalFrames) {
+    final timeline = _timeline!;
+    while (session == _session && _nextFrame < timeline.totalFrames) {
       if (!arm.armed) return;
-      final data = chunker.chunk(frame, chunkFrames);
+      final data = timeline.chunk(_nextFrame, chunkFrames);
+      _nextFrame += data.length ~/ 2;
       final ok = await output.write(data);
       if (!ok || session != _session) return;
-      frame += data.length ~/ 2;
     }
     if (session == _session) _allWritten = true;
   }
@@ -317,13 +395,13 @@ class PlayerController extends ChangeNotifier {
     if (session != _session) return;
     final frames = await output.playbackFrames();
     if (session != _session) return;
-    final plan = _plan!;
+    final timeline = _timeline!;
     final outTime = frames / _sampleRate!;
-    final s = plan.statsAt(outTime);
+    final s = timeline.statsAt(outTime);
     stats = _sum(_base, s);
-    position = plan.songTimeAt(outTime).clamp(0, duration).toDouble();
+    position = timeline.songTimeAt(outTime).clamp(0, duration).toDouble();
     arm.markOutput();
-    if (_allWritten && frames >= _chunker!.totalFrames) {
+    if (_allWritten && frames >= timeline.totalFrames) {
       await _endSegment();
       position = 0;
       state = PlayerState.ready;
@@ -363,11 +441,9 @@ class PlayerController extends ChangeNotifier {
     _poll = null;
     arm.outputActive = false;
     await output.stop();
-    final plan = _plan;
-    if (plan != null) {
+    if (_timeline != null) {
       _base = stats;
-      _plan = null;
-      _chunker = null;
+      _timeline = null;
     }
   }
 
