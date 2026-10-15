@@ -42,15 +42,15 @@
     "droppedLimit": 0
   },
   "melody_bass × Bring-up": {
-    "events": 4755,
-    "sent": 4753,
-    "droppedGap": 2,
+    "events": 4745,
+    "sent": 4745,
+    "droppedGap": 0,
     "droppedLimit": 0
   },
   "melody_bass × Small SSTC": {
-    "events": 5518,
-    "sent": 5516,
-    "droppedGap": 2,
+    "events": 5510,
+    "sent": 5510,
+    "droppedGap": 0,
     "droppedLimit": 0
   },
   "melody_bass × Small DRSSTC": {
@@ -72,8 +72,8 @@
     "droppedLimit": 0
   },
   "melody_bass × KB0032 DRSSTC": {
-    "events": 4755,
-    "sent": 4755,
+    "events": 4745,
+    "sent": 4745,
     "droppedGap": 0,
     "droppedLimit": 0
   },

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tesla_midi/core/midi/midi_song.dart';
 import 'package:tesla_midi/core/midi/smf_parser.dart';
@@ -258,6 +260,92 @@ void main() {
       expect(b.where((e) => e.time >= 0.5), hasLength(220));
       expect(b.firstWhere((e) => e.time >= 0.5).time, 0.5);
       expect(b.firstWhere((e) => e.time >= 0.5).velocity, 50);
+    });
+  });
+
+  group('note changes keep the voice phase (no double pulse)', () {
+    double minInterval(List<Burst> b) {
+      var m = double.infinity;
+      for (var i = 1; i < b.length; i++) {
+        final d = b[i].time - b[i - 1].time;
+        if (d < m) m = d;
+      }
+      return m;
+    }
+
+    test('legato melody: no interval shorter than the higher period', () {
+      // A4, C5, E4, A5 back to back, each 0.1037 s (not a whole number of
+      // periods, so a restart would fire right after the previous burst).
+      const len = 100; // ticks: 0.1042 s
+      final s = song(
+        (t) => t
+          ..noteOn(0, 0, 69, 100)
+          ..noteOff(len, 0, 69)
+          ..noteOn(0, 0, 72, 100)
+          ..noteOff(len, 0, 72)
+          ..noteOn(0, 0, 64, 100)
+          ..noteOff(len, 0, 64)
+          ..noteOn(0, 0, 81, 100)
+          ..noteOff(len, 0, 81),
+      );
+      final b = generateBursts(s, wide);
+      expect(
+        minInterval(b),
+        greaterThanOrEqualTo(1 / noteFrequency(81) - 1e-12),
+      );
+      // Each change: interval between the two notes' periods.
+      for (var i = 1; i < b.length; i++) {
+        if (b[i].note == b[i - 1].note) continue;
+        final d = b[i].time - b[i - 1].time;
+        final p1 = 1 / noteFrequency(b[i - 1].note);
+        final p2 = 1 / noteFrequency(b[i].note);
+        expect(d, greaterThanOrEqualTo(math.min(p1, p2) - 1e-12));
+        expect(d, lessThanOrEqualTo(math.max(p1, p2) + 1e-12));
+      }
+    });
+
+    test('a short rest shorter than a period does not restart the phase', () {
+      final s = song(
+        (t) => t
+          ..noteOn(0, 0, 57, 100) // 220 Hz; burst 22 at 0.1 s
+          ..noteOff(97, 0, 57) // 0.101 s, just after it
+          ..noteOn(1, 0, 57, 100) // 1 tick (≈1 ms) later
+          ..noteOff(100, 0, 57),
+      );
+      final b = generateBursts(s, wide);
+      expect(minInterval(b), greaterThanOrEqualTo(1 / 220 - 1e-12));
+    });
+
+    test('after a rest longer than a period the note fires at note-on', () {
+      final s = song(
+        (t) => t
+          ..noteOn(0, 0, 69, 100)
+          ..noteOff(tpq, 0, 69)
+          ..noteOn(48, 0, 72, 100) // 0.55 s, 50 ms rest
+          ..noteOff(tpq, 0, 72),
+      );
+      final b = generateBursts(s, wide);
+      expect(b.firstWhere((e) => e.note == 72).time, closeTo(0.55, 1e-12));
+    });
+
+    test('a bass note taking the voice in a melody gap keeps the phase', () {
+      // Bass held throughout; melody notes with 1-tick gaps (highest wins).
+      final s = song(
+        (t) => t
+          ..noteOn(0, 0, 45, 100)
+          ..noteOn(0, 0, 76, 100)
+          ..noteOff(97, 0, 76)
+          ..noteOn(1, 0, 79, 100)
+          ..noteOff(97, 0, 79)
+          ..noteOn(1, 0, 76, 100)
+          ..noteOff(97, 0, 76)
+          ..noteOff(0, 0, 45),
+      );
+      final b = generateBursts(s, wide);
+      expect(
+        minInterval(b),
+        greaterThanOrEqualTo(1 / noteFrequency(79) - 1e-12),
+      );
     });
   });
 

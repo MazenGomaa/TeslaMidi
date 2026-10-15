@@ -11,7 +11,7 @@ The most important doc. Read `hardware.md` first.
 - Note frequency = `440 × 2^((note − 69 + transpose + bend) / 12)`, then folded or dropped into the note range (`music-and-profiles.md`).
 - One **phase accumulator per voice**, advanced in double precision; a burst event is emitted each time the phase wraps. The event time is the exact (fractional-sample) wrap time.
 - Pitch bend changes the accumulator rate without resetting phase.
-- A newly started note fires its first burst at note-on.
+- A newly started note fires its first burst at note-on, **unless it takes over a voice whose next burst is still pending** (legato, a melody note replacing a bass note in a short rest, a rest shorter than one period). Then it continues that voice's phase, like pitch bend: the old voice's remaining fraction of a cycle is played at the new frequency, so the interval from the last old burst to the first new one lies between the two periods. Restarting at note-on there gave an interval as short as a few µs (a double pulse, heard as a click; 40–60 % of note changes in real songs, some dropped by the gap check). The onset moves by at most one period of the new note. (2026-10-15)
 - Events from different voices that fall in the **same sample** merge into one event (one burst).
 - Each event carries: time (seconds, fractional), source voice/note, velocity, and a pulse-width field. In fixed-burst mode the width is the profile's W; the field exists so the future mode (`architecture.md` §5) can supply a width per (note, velocity, envelope).
 

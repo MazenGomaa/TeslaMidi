@@ -118,7 +118,15 @@ void main() {
     final b = generateBursts(s, wide.copyWith(polyphony: 2));
     expect(voicedNotes(b, from: 0.05, to: 0.45), {67, 64});
     expect(voicedNotes(b, from: 0.55, to: 0.95), {64, 60});
-    // 60 gets a voice at 0.5 s and fires at once.
-    expect(b.firstWhere((e) => e.note == 60).time, closeTo(0.5, 1e-12));
+    // 60 takes over G4's voice at 0.5 s and continues its phase: the gap
+    // from G4's last burst lies between the two periods (no double pulse).
+    final last67 = b.lastWhere((e) => e.note == 67).time;
+    final first60 = b.firstWhere((e) => e.note == 60).time;
+    expect(first60, greaterThanOrEqualTo(0.5));
+    expect(
+      first60 - last67,
+      greaterThanOrEqualTo(1 / noteFrequency(67) - 1e-12),
+    );
+    expect(first60 - last67, lessThanOrEqualTo(1 / noteFrequency(60) + 1e-12));
   });
 }

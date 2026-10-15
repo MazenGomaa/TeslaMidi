@@ -53,6 +53,12 @@ class _Voice {
   int count = 0;
   _Voice(this.frequency, this.anchor);
 
+  /// Takes over from [old] at [t] (old's next burst is at or after [t]),
+  /// keeping its phase: the interval from old's last burst to the first new
+  /// burst lies between the two periods.
+  _Voice.continuing(_Voice old, double t, this.frequency)
+    : anchor = t + (old.next - t) * old.frequency / frequency;
+
   double get next => anchor + count / frequency;
 
   /// Changes frequency at [t] without resetting phase.
@@ -120,6 +126,7 @@ List<Burst> generateBursts(MidiSong song, MusicSettings settings) {
 
   final held = <_Instance>[];
   final voices = <_Instance, _Voice>{};
+  final freed = <_Voice>[];
   final out = <Burst>[];
 
   var p = 0;
@@ -156,13 +163,23 @@ List<Burst> generateBursts(MidiSong song, MusicSettings settings) {
       }
     }
 
-    // Allocate voices.
+    // Allocate voices. A voice that loses its note keeps its pending burst
+    // time; a note taking over before that time continues its phase instead
+    // of firing at once (no double pulse at a note change).
     final chosen = _choose(held, settings.polyphony, settings.priority);
-    voices.removeWhere((inst, _) => !chosen.contains(inst));
+    voices.removeWhere((inst, v) {
+      if (chosen.contains(inst)) return false;
+      freed.add(v);
+      return true;
+    });
+    freed.removeWhere((v) => v.next < t);
     for (final inst in chosen) {
       final v = voices[inst];
       if (v == null) {
-        voices[inst] = _Voice(freqOf(inst), t); // first burst at t
+        final f = freqOf(inst);
+        voices[inst] = freed.isEmpty
+            ? _Voice(f, t) // first burst at t
+            : _Voice.continuing(freed.removeLast(), t, f);
       } else if (touchedChannels.contains(inst.channel)) {
         v.retune(t, freqOf(inst));
       }
