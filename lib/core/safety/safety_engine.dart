@@ -8,6 +8,14 @@ import 'safety_settings.dart';
 
 enum Verdict { accepted, droppedGap, droppedLimit }
 
+/// Everything the engine remembers between pulses.
+typedef EngineState = ({
+  double tokens,
+  double dutyTokens,
+  double lastTime,
+  double lastAccepted,
+});
+
 class SafetyCounters {
   int sent = 0;
   int droppedGap = 0;
@@ -46,6 +54,62 @@ class SafetyEngine {
   SafetyEngine(this.settings)
     : _tokens = settings.bucketSize,
       _dutyTokens = settings.dutyBucketSize;
+
+  /// Resumes from a saved [state] (see [handover]).
+  SafetyEngine.restore(this.settings, EngineState state)
+    : _tokens = state.tokens,
+      _dutyTokens = state.dutyTokens,
+      _lastTime = state.lastTime,
+      _lastAccepted = state.lastAccepted;
+
+  EngineState get state => (
+    tokens: _tokens,
+    dutyTokens: _dutyTokens,
+    lastTime: _lastTime,
+    lastAccepted: _lastAccepted,
+  );
+
+  /// Refills the buckets with this engine's settings up to [time].
+  void advanceTo(double time) {
+    if (time <= _lastTime) return;
+    final dt = _lastTime == double.negativeInfinity ? 0.0 : time - _lastTime;
+    _lastTime = time;
+    _tokens += dt * settings.maxBps;
+    if (_tokens > settings.bucketSize) _tokens = settings.bucketSize;
+    if (settings.onTime != null) {
+      _dutyTokens += dt * settings.maxDuty;
+      if (_dutyTokens > settings.dutyBucketSize) {
+        _dutyTokens = settings.dutyBucketSize;
+      }
+    }
+  }
+
+  /// State for an engine with [next] settings taking over at [time], for a
+  /// live settings change without silence: the buckets refill under the old
+  /// settings up to [time], keep their level (capped at the new sizes), and
+  /// the last accepted pulse still counts for the minimum gap. Nothing
+  /// resets, so no burst of pulses can follow a change. A duty limit that
+  /// was off starts empty (conservative: a few ms of drops at most).
+  EngineState handover(SafetySettings next, double time) {
+    advanceTo(time);
+    final tokens = _tokens > next.bucketSize ? next.bucketSize : _tokens;
+    final double duty;
+    if (next.onTime == null) {
+      duty = next.dutyBucketSize;
+    } else if (settings.onTime == null) {
+      duty = 0;
+    } else {
+      duty = _dutyTokens > next.dutyBucketSize
+          ? next.dutyBucketSize
+          : _dutyTokens;
+    }
+    return (
+      tokens: tokens,
+      dutyTokens: duty,
+      lastTime: _lastTime,
+      lastAccepted: _lastAccepted,
+    );
+  }
 
   /// Decides one pulse at [time]. Order of checks: minimum gap, then the
   /// buckets. A dropped pulse consumes no tokens. When both would drop it,
