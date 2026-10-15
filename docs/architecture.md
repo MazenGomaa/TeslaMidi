@@ -19,7 +19,7 @@ Modules: voice allocation, per-voice phase accumulators, merger, safety engine, 
 
 The **same code** serves:
 - **file mode**: the two-pass render below;
-- **live mode**: real-time rendering in blocks.
+- **live mode**: real-time rendering in blocks (`lib/core/live/live_synth.dart`, built 2026-10-15): notes as they arrive → the same voice choice (`synth/voice_choice.dart`, shared with the file generator), phase accumulators, same-sample merge, the same `SafetyEngine` and `PulseRenderer`, in 10 ms chunks; the first 0.5 s exact zero. Test: live output equals the file path sample for sample for the same notes (`test/core/live/live_test.dart`).
 
 ## 3. File mode: two passes
 1. **Event pass (whole song, fast, no audio):** notes → voices → burst events → safety engine. Output: accepted/dropped events with reasons. This gives the BPS graph and the stats before play. It's cheap (events, not samples).
@@ -34,7 +34,7 @@ WAV export uses the same two passes, written to a file.
 
 ## 4. Audio output
 - **Files:** stream the rendered PCM through a PCM player.
-- **Live:** low-latency stream (AAudio/Oboe or AudioTrack, via a plugin or a small Kotlin platform channel). Render in a separate isolate with a small buffer queue to avoid UI and GC jitter. Bluetooth latency dominates anyway; measure and record.
+- **Live:** the same Kotlin `AudioTrack` with a ≈ 20 ms buffer and `PERFORMANCE_MODE_LOW_LATENCY` (`start(rate, lowLatency: true)`); the Dart side renders 10 ms chunks on the main isolate (rendering a chunk is cheap) and writes them with back-pressure. A separate isolate was not needed for the tests; if the device test shows dropouts while live, move rendering to an isolate. Bluetooth latency dominates anyway; latency is measured in the live device test and recorded (UNVERIFIED until then).
 - Output mono duplicated to both channels, at the device's native rate (`signal-design.md` §4).
 - Audio focus, noisy intent and device-change handling live in one place on the Android side and drive the arm/stop state (`safety-engine.md` §4).
 
@@ -44,10 +44,10 @@ A hardware change to the interrupter (AND of the comparator output and the 555 o
 Design the event's pulse-width field so it can come from a function of (note, velocity, envelope), but expose it only through pass-through in developer options until the hardware exists. Milestone M5.
 
 ## 6. Android specifics
-- **minSdk:** choose and record (≥ 23 for `android.media.midi`; ≥ 26/27 if AAudio is used directly). UNVERIFIED until the packages are chosen.
-- **Foreground service** for background playback: `foregroundServiceType="mediaPlayback"` and the `FOREGROUND_SERVICE_MEDIA_PLAYBACK` permission (Android 14+).
-- **BLE MIDI:** `BLUETOOTH_SCAN` (with `neverForLocation`) and `BLUETOOTH_CONNECT` on Android 12+; location permission on older versions. Ask only when the user opens the device picker.
-- **USB MIDI:** via `android.media.midi`.
+- **minSdk 26** (chosen in M1).
+- **Foreground service** (`PlaybackService.kt`): started when output starts, stopped on every stop; `foregroundServiceType="mediaPlayback"`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`; a media notification with a **Stop** action that silences output and makes the app disarm ("Stopped from the notification"). `POST_NOTIFICATIONS` is asked once, the first time output starts (Android 13+; output works without it, the notification is then hidden). UNVERIFIED on a device.
+- **BLE MIDI** (`MidiInput.kt`): a 10 s scan for the BLE MIDI service UUID, then `MidiManager.openBluetoothDevice`; `BLUETOOTH_SCAN` (with `neverForLocation`) and `BLUETOOTH_CONNECT` on Android 12+, location (maxSdk 30) before; asked only when the user taps Scan. UNVERIFIED on a device.
+- **USB MIDI:** via `android.media.midi` (`MidiManager`, device add/remove callbacks); raw bytes go to Dart (`MidiStreamParser`, unit-tested).
 - **No `INTERNET` permission** in the release build, including plugin-merged permissions (`CLAUDE.md` rule 8).
 - **"Open with":** intent filters for `audio/midi`, `audio/x-midi` and the file extensions.
 

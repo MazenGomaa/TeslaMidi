@@ -89,6 +89,8 @@ Left-aligned legends, right-aligned numbers. Every screen has the same skeleton:
 ## 5. The one bold thing: the display
 The scope-style display (piano roll, current note, BPS strip) is where the design spends its boldness; everything around it stays quiet.
 
+The safety rail is drawn around the navigator (`lib/app/ui/app_shell.dart`, `AppFrame`), so pushed pages keep it too; on every page it sits under the content and the navigation bar.
+
 **Arm** is a single switch in the safety rail (user, 2026-10-15: no guarded two-step arm). Disarmed: grey, with the reason in plain words ("Stopped", "Output device changed"). Armed: the rail turns hazard orange and reads "Armed: output can reach the coil". Disarming is one tap (switch or Stop).
 
 ## 6. Principles

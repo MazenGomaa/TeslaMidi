@@ -34,6 +34,9 @@
 - No file in the synth core imports `package:flutter/`.
 - Release merged manifest contains no `android.permission.INTERNET` (script or CI step; documented in `CLAUDE.md`).
 
+- **Live mode (M3):** live output equals the file path sample for sample for the same notes; first 0.5 s exact zero; limits hold; sustain; profile change carries the safety state; MIDI byte parser (running status, real-time bytes, SysEx). App: Arm needed, low-latency start, player and live exclusive, focus loss / notification Stop disarm.
+- **Developer tools (M4):** test signals and test waveforms go through the safety engine (a dropped cycle stays exact zero; cycles drawn = accepted events); WAV header; event log; forced sample rate.
+
 ## 2. Golden tests
 Rendered stats (pulse counts, drops by reason) for each built-in tune × each built-in profile. Stored as a checked-in file; a change must be reviewed, not just regenerated.
 

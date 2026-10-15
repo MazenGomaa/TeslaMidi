@@ -213,7 +213,11 @@ ThemeData buildTheme() {
     listTileTheme: const ListTileThemeData(iconColor: Tokens.legend),
     snackBarTheme: const SnackBarThemeData(
       backgroundColor: Tokens.control,
-      contentTextStyle: TextStyle(color: Tokens.legend, fontSize: 16),
+      contentTextStyle: TextStyle(
+        fontFamily: 'Barlow',
+        color: Tokens.legend,
+        fontSize: 16,
+      ),
     ),
   );
 }
