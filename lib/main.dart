@@ -17,7 +17,7 @@ import 'app/ui/app_shell.dart';
 import 'app/ui/library/library_page.dart';
 import 'app/ui/live/live_page.dart';
 import 'app/ui/more/dev_page.dart';
-import 'app/ui/more/more_page.dart';
+import 'app/ui/more/settings_page.dart';
 import 'app/ui/player/player_page.dart';
 import 'app/ui/profiles/profiles_page.dart';
 import 'app/ui/theme.dart';
@@ -188,23 +188,19 @@ class _TeslaMidiAppState extends State<TeslaMidiApp>
           ),
           ShellTab('Live', Icons.piano, LivePage(live: live, player: player)),
           ShellTab(
-            'Profiles',
-            Icons.tune,
-            ProfilesPage(
-              store: _profiles,
-              player: player,
-              files: widget.files,
-              dev: dev,
-            ),
-          ),
-          ShellTab(
-            'More',
-            Icons.more_horiz,
-            MorePage(
+            'Settings',
+            Icons.settings,
+            SettingsPage(
               player: player,
               volume: volume,
               dev: dev,
               exportWav: player.exportWav,
+              profilesPage: (_) => ProfilesPage(
+                store: _profiles,
+                player: player,
+                files: widget.files,
+                dev: dev,
+              ),
               devPage: (_) => DevPage(
                 dev: dev,
                 player: player,

@@ -58,16 +58,19 @@ void main() {
     expect(bad.repeat, RepeatMode.off);
     expect(bad.loopA, isNull);
     expect(SongSettings.fromJson({}).muted, {9}); // default: drums muted
-    expect(SongSettings.fromJson({}).keyChange, isTrue);
+    expect(SongSettings.fromJson({}).fit, FitMode.anyKey);
+    // Saved before the fit choice existed: the two switches map over.
+    expect(SongSettings.fromJson({'autoOctave': false}).fit, FitMode.fold);
+    expect(SongSettings.fromJson({'keyChange': false}).fit, FitMode.octaves);
     expect(SongSettings.fromJson({}).melodyFocus, isFalse);
     expect(
       const SongSettings().applyTo(builtInProfiles.first).melodyFocus,
       isFalse,
     );
     expect(
-      SongSettings.fromJson(const SongSettings(keyChange: false).toJson())
-          .keyChange,
-      isFalse,
+      SongSettings.fromJson(const SongSettings(fit: FitMode.asWritten).toJson())
+          .fit,
+      FitMode.asWritten,
     );
   });
 

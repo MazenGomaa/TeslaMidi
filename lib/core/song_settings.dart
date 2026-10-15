@@ -9,19 +9,36 @@ import 'synth/music_settings.dart';
 
 enum RepeatMode { off, song, ab }
 
+/// How the song is fitted to the profile's note range (one choice, user
+/// 2026-10-15: "off" must really mean off).
+enum FitMode {
+  /// No shift and no folding: every note at its written pitch. Notes above
+  /// the range are thinned by the safety limit; below it they click.
+  asWritten,
+
+  /// No shift; each note outside the range moves by octaves on its own.
+  fold,
+
+  /// The whole song moves by octaves (key kept); leftovers are folded.
+  octaves,
+
+  /// The whole song moves by any number of semitones when that fits
+  /// clearly better (new key); leftovers are folded.
+  anyKey,
+}
+
 class SongSettings {
   /// Profile used last time (store id), or null for the default.
   final String? profileId;
   final int transpose;
 
-  /// Shift the whole song by octaves to fit the note range (default on;
-  /// `range_fit.dart`). Added to [transpose].
-  final bool autoOctave;
+  /// Fit to the note range (`range_fit.dart`); the shift is added to
+  /// [transpose]. Default: any key.
+  final FitMode fit;
 
-  /// With [autoOctave]: the fit may also change the key (any semitone
-  /// shift) when that keeps clearly more of the song in range (default on,
-  /// 2026-10-15).
-  final bool keyChange;
+  /// The whole song is shifted ([FitMode.octaves] / [FitMode.anyKey]).
+  bool get autoOctave => fit == FitMode.octaves || fit == FitMode.anyKey;
+  bool get keyChange => fit == FitMode.anyKey;
 
   /// One voice: skip short low fill-ins between melody notes
   /// (MusicSettings.melodyFocus). Default off: the user found that deleting
@@ -52,8 +69,7 @@ class SongSettings {
   const SongSettings({
     this.profileId,
     this.transpose = 0,
-    this.autoOctave = true,
-    this.keyChange = true,
+    this.fit = FitMode.anyKey,
     this.melodyFocus = false,
     this.pitchBend = true,
     this.velocity = VelocityMode.ignore,
@@ -71,8 +87,7 @@ class SongSettings {
   SongSettings copyWith({
     String? profileId,
     int? transpose,
-    bool? autoOctave,
-    bool? keyChange,
+    FitMode? fit,
     bool? melodyFocus,
     bool? pitchBend,
     VelocityMode? velocity,
@@ -88,8 +103,7 @@ class SongSettings {
   }) => SongSettings(
     profileId: profileId ?? this.profileId,
     transpose: transpose ?? this.transpose,
-    autoOctave: autoOctave ?? this.autoOctave,
-    keyChange: keyChange ?? this.keyChange,
+    fit: fit ?? this.fit,
     melodyFocus: melodyFocus ?? this.melodyFocus,
     pitchBend: pitchBend ?? this.pitchBend,
     velocity: velocity ?? this.velocity,
@@ -113,6 +127,9 @@ class SongSettings {
     melodyFocus: melodyFocus,
     pitchBend: pitchBend,
     velocity: velocity,
+    rangeMode: fit == FitMode.asWritten
+        ? RangeMode.keep
+        : profile.music.rangeMode,
     leadChannel: lead,
     channelOctave: octave,
     channelLevel: {for (final e in level.entries) e.key: e.value / 100},
@@ -121,8 +138,7 @@ class SongSettings {
   Map<String, Object?> toJson() => {
     if (profileId != null) 'profile': profileId,
     'transpose': transpose,
-    'autoOctave': autoOctave,
-    'keyChange': keyChange,
+    'fit': fit.name,
     'melodyFocus': melodyFocus,
     'pitchBend': pitchBend,
     'velocity': velocity.name,
@@ -163,8 +179,12 @@ class SongSettings {
     final tempo = j['tempo'];
     return SongSettings(
       profileId: j['profile'] is String ? j['profile']! as String : null,
-      autoOctave: j['autoOctave'] is bool ? j['autoOctave']! as bool : true,
-      keyChange: j['keyChange'] is bool ? j['keyChange']! as bool : true,
+      fit:
+          FitMode.values.where((m) => m.name == j['fit']).firstOrNull ??
+          // Settings saved before 2026-10-15: two switches.
+          (j['autoOctave'] == false
+              ? FitMode.fold
+              : (j['keyChange'] == false ? FitMode.octaves : FitMode.anyKey)),
       melodyFocus: j['melodyFocus'] is bool ? j['melodyFocus']! as bool : false,
       pitchBend: j['pitchBend'] is bool ? j['pitchBend']! as bool : true,
       velocity: VelocityMode.values.firstWhere(

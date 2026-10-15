@@ -29,6 +29,10 @@ enum RangeMode {
 
   /// Drop the note.
   drop,
+
+  /// Play it as written, outside the range (song setting "As written",
+  /// 2026-10-15). High notes are thinned by the safety limit like any other.
+  keep,
 }
 
 class MusicSettings {

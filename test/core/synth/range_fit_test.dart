@@ -8,6 +8,8 @@ import 'package:tesla_midi/core/profile/builtin_profiles.dart';
 import 'package:tesla_midi/core/synth/burst_generator.dart';
 import 'package:tesla_midi/core/synth/note_mapper.dart';
 import 'package:tesla_midi/core/synth/range_fit.dart';
+import 'package:tesla_midi/core/song_settings.dart';
+import 'package:tesla_midi/core/synth/music_settings.dart';
 
 /// Like the user's file (device check, 2026-10-15): a high melody (B4–F#6)
 /// and a bass line on the SAME channel, so channels cannot separate them.
@@ -130,5 +132,20 @@ void main() {
       );
       expect(bestShift(song, kb.music, keyChange: true), -12);
     });
+  });
+
+  test('As written: no shift and no folding; notes keep their pitch', () {
+    // A5 (880 Hz) is above KB0032's 392 Hz.
+    final song = parseMidi(writeSmf([const TuneNote(0, 1, 81)]));
+    final m = const SongSettings(fit: FitMode.asWritten).applyTo(kb);
+    expect(m.rangeMode, RangeMode.keep);
+    final g = generate(song, m);
+    expect(g.segments.single.frequency, closeTo(880, 1e-9));
+    // Fold each note (the old "off"): the same note is folded down.
+    final folded = generate(
+      song,
+      const SongSettings(fit: FitMode.fold).applyTo(kb),
+    );
+    expect(folded.segments.single.frequency, closeTo(220, 1e-9));
   });
 }

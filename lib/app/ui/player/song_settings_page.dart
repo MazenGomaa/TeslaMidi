@@ -1,16 +1,40 @@
-/// Song settings (docs/design.md §4, screens.md §2): per-channel controls
-/// like MIDI Clef's channel list, then the song options. Everything applies
-/// at once, also while playing, and is remembered for this file.
+/// Song settings: everything that belongs to this song in one place (user
+/// 2026-10-15: settings were scattered). Profile, fit, transpose, tempo, the
+/// channel list (like MIDI Clef), sound options and the A–B loop. All apply
+/// at once, also while playing, and are remembered for this file. Output
+/// setup (polarity, volume warning) is under Settings.
 library;
 
 import 'package:flutter/material.dart' hide RepeatMode;
 
 import '../../../core/midi/channel_info.dart';
+import '../../../core/profile/profile.dart';
 import '../../../core/song_settings.dart';
 import '../../../core/synth/music_settings.dart';
 import '../../player/player_controller.dart';
 import '../theme.dart';
 import 'player_page.dart' show fitText, formatTime;
+
+const _fitLabels = {
+  FitMode.asWritten: 'As written',
+  FitMode.fold: 'Fold each note',
+  FitMode.octaves: 'Shift song: octaves',
+  FitMode.anyKey: 'Shift song: any key',
+};
+
+const _fitHelp = {
+  FitMode.asWritten:
+      'Every note at its written pitch. Notes above the profile\'s range are '
+      'thinned by the safety limit; very low ones click.',
+  FitMode.fold:
+      'Notes outside the range move by octaves, one by one. Can break the '
+      'melody.',
+  FitMode.octaves:
+      'The whole song moves by octaves so most of it fits; the key stays.',
+  FitMode.anyKey:
+      'The whole song moves by semitones when that fits clearly better '
+      '(new key, same tune).',
+};
 
 class SongSettingsPage extends StatelessWidget {
   final PlayerController player;
@@ -24,33 +48,57 @@ class SongSettingsPage extends StatelessWidget {
         final s = player.songSettings;
         final oneVoice = player.profile.music.polyphony == 1;
         void set(SongSettings n) => player.setSongSettings(n);
-        final textTheme = Theme.of(context).textTheme;
+        final t = Theme.of(context).textTheme;
+        Widget section(String title) => Padding(
+          padding: const EdgeInsets.only(top: 14, bottom: 4),
+          child: Text(title, style: t.titleMedium),
+        );
         return Scaffold(
-          appBar: AppBar(title: const Text('Song settings')),
+          appBar: AppBar(
+            title: Text(
+              player.songName ?? 'Song settings',
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
           body: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+            key: const Key('songSettingsList'),
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 24),
             children: [
-              Text(
-                player.songName ?? '',
-                style: textTheme.bodySmall,
-                overflow: TextOverflow.ellipsis,
+              DropdownButtonFormField<Profile>(
+                key: const Key('songProfile'),
+                initialValue: player.profile,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Profile'),
+                items: [
+                  for (final x in player.profiles)
+                    DropdownMenuItem(
+                      value: x,
+                      child: Text(x.name, overflow: TextOverflow.ellipsis),
+                    ),
+                ],
+                onChanged: (x) => x == null ? null : player.selectProfile(x),
               ),
-              const SizedBox(height: 12),
-              Text('Channels', style: textTheme.titleMedium),
+              section('Fit to the coil\'s note range'),
+              DropdownButtonFormField<FitMode>(
+                key: const Key('fitMode'),
+                initialValue: s.fit,
+                isExpanded: true,
+                items: [
+                  for (final m in FitMode.values)
+                    DropdownMenuItem(value: m, child: Text(_fitLabels[m]!)),
+                ],
+                onChanged: (m) => m == null ? null : set(s.copyWith(fit: m)),
+              ),
               const SizedBox(height: 4),
+              Text(_fitHelp[s.fit]!, style: t.bodySmall),
               Text(
-                'Lead: that channel\'s highest note always gets voice 1. '
-                'Level thins a channel\'s pulses (a coil pulse has one size, '
-                'so lower levels sound thinner, not quieter).',
-                style: textTheme.bodySmall,
+                'Now: ${fitText(s.fit, player.autoShift)}. Range '
+                '${player.profile.music.minFrequency.round()}–'
+                '${player.profile.music.maxFrequency.round()} Hz.',
+                key: const Key('fitNow'),
+                style: t.bodySmall,
               ),
               const SizedBox(height: 8),
-              for (final c in player.channels) ...[
-                _ChannelCard(info: c, settings: s, onChanged: set),
-                const SizedBox(height: 8),
-              ],
-              const SizedBox(height: 8),
-              Text('Pitch', style: textTheme.titleMedium),
               _Stepper(
                 key: const Key('transpose'),
                 label: 'Transpose',
@@ -60,79 +108,9 @@ class SongSettingsPage extends StatelessWidget {
                 max: MusicSettings.maxTranspose,
                 onChanged: (v) => set(s.copyWith(transpose: v)),
               ),
-              SwitchListTile(
-                key: const Key('autoOctave'),
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Fit song to the note range'),
-                subtitle: Text(
-                  s.autoOctave
-                      ? fitText(player.autoShift)
-                      : 'Off: notes outside the range are folded one by one.',
-                ),
-                value: s.autoOctave,
-                onChanged: (v) => set(s.copyWith(autoOctave: v)),
-              ),
-              SwitchListTile(
-                key: const Key('keyChange'),
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Change key if it fits better'),
-                subtitle: const Text(
-                  'Moves the whole song by semitones, so fewer notes jump an '
-                  'octave. Off: whole octaves only.',
-                ),
-                value: s.keyChange,
-                onChanged: s.autoOctave
-                    ? (v) => set(s.copyWith(keyChange: v))
-                    : null,
-              ),
-              SwitchListTile(
-                key: const Key('melodyFocus'),
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Melody only'),
-                subtitle: Text(
-                  oneVoice
-                      ? 'Skips short low notes that fill rests between melody '
-                            'notes. Can make the rhythm sound gappy.'
-                      : 'For 1-voice profiles only.',
-                ),
-                value: s.melodyFocus,
-                onChanged: oneVoice
-                    ? (v) => set(s.copyWith(melodyFocus: v))
-                    : null,
-              ),
-              SwitchListTile(
-                key: const Key('pitchBend'),
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Pitch bend'),
-                value: s.pitchBend,
-                onChanged: (v) => set(s.copyWith(pitchBend: v)),
-              ),
-              const SizedBox(height: 8),
-              Text('Velocity', style: textTheme.labelLarge),
-              const SizedBox(height: 4),
-              SegmentedButton<VelocityMode>(
-                key: const Key('velocity'),
-                segments: const [
-                  ButtonSegment(
-                    value: VelocityMode.ignore,
-                    label: Text('Ignore'),
-                  ),
-                  ButtonSegment(
-                    value: VelocityMode.density,
-                    label: Text('Density'),
-                  ),
-                ],
-                selected: {s.velocity},
-                onSelectionChanged: (v) => set(s.copyWith(velocity: v.single)),
-              ),
-              Text(
-                'Density: quiet notes send fewer pulses (rougher tone).',
-                style: textTheme.bodySmall,
-              ),
-              const SizedBox(height: 16),
-              Text('Tempo', style: textTheme.titleMedium),
               Row(
                 children: [
+                  const SizedBox(width: 88, child: Text('Tempo')),
                   Expanded(
                     child: Slider(
                       key: const Key('tempo'),
@@ -145,7 +123,7 @@ class SongSettingsPage extends StatelessWidget {
                     ),
                   ),
                   SizedBox(
-                    width: 56,
+                    width: 52,
                     child: Text(
                       '${(s.tempo * 100).round()} %',
                       textAlign: TextAlign.right,
@@ -154,17 +132,75 @@ class SongSettingsPage extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 8),
-              Text('Loop A–B', style: textTheme.titleMedium),
+              section('Channels'),
               Text(
-                'Set A and B at the play head; then pick the A–B repeat on '
-                'the player. Now: ${formatTime(player.position)}.',
-                style: textTheme.bodySmall,
+                'Lead: that channel\'s top note always gets voice 1. Level '
+                'sends fewer of a channel\'s pulses (thinner, not quieter).',
+                style: t.bodySmall,
+              ),
+              const SizedBox(height: 6),
+              if (player.channels.isEmpty)
+                Text('No channels (test signal).', style: t.bodySmall),
+              for (final c in player.channels) ...[
+                _ChannelCard(info: c, settings: s, onChanged: set),
+                const SizedBox(height: 6),
+              ],
+              section('Sound'),
+              SwitchListTile(
+                key: const Key('melodyFocus'),
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Melody only'),
+                subtitle: Text(
+                  oneVoice
+                      ? 'Skips short low notes between melody notes. Can make '
+                            'the rhythm gappy.'
+                      : 'For 1-voice profiles only.',
+                ),
+                value: s.melodyFocus,
+                onChanged: oneVoice
+                    ? (v) => set(s.copyWith(melodyFocus: v))
+                    : null,
+              ),
+              SwitchListTile(
+                key: const Key('pitchBend'),
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Pitch bend'),
+                value: s.pitchBend,
+                onChanged: (v) => set(s.copyWith(pitchBend: v)),
+              ),
+              Row(
+                children: [
+                  const Expanded(child: Text('Velocity')),
+                  SegmentedButton<VelocityMode>(
+                    key: const Key('velocity'),
+                    segments: const [
+                      ButtonSegment(
+                        value: VelocityMode.ignore,
+                        label: Text('Ignore'),
+                      ),
+                      ButtonSegment(
+                        value: VelocityMode.density,
+                        label: Text('Density'),
+                      ),
+                    ],
+                    selected: {s.velocity},
+                    onSelectionChanged: (v) =>
+                        set(s.copyWith(velocity: v.single)),
+                  ),
+                ],
+              ),
+              section('Loop A–B'),
+              Text(
+                'Set A and B at the play head (now '
+                '${formatTime(player.position)}), then pick the A–B repeat '
+                'on the player.',
+                style: t.bodySmall,
               ),
               const SizedBox(height: 4),
               Wrap(
                 spacing: 8,
-                runSpacing: 8,
                 children: [
                   OutlinedButton(
                     key: const Key('setA'),
@@ -189,11 +225,11 @@ class SongSettingsPage extends StatelessWidget {
                     onPressed: s.loopA == null && s.loopB == null
                         ? null
                         : player.clearLoop,
-                    child: const Text('Clear loop'),
+                    child: const Text('Clear'),
                   ),
                 ],
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 20),
               OutlinedButton(
                 key: const Key('resetSong'),
                 onPressed: () => set(SongSettings(profileId: s.profileId)),
@@ -229,79 +265,119 @@ class _ChannelCard extends StatelessWidget {
     final level = s.level[ch] ?? 100;
     Set<int> toggled(Set<int> set, bool on) =>
         on ? {...set, ch} : ({...set}..remove(ch));
+    Widget toggle(String label, bool on, Key key, VoidCallback tap) => SizedBox(
+      height: 32,
+      child: OutlinedButton(
+        key: key,
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size(44, 32),
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          backgroundColor: on ? Tokens.legend : null,
+          foregroundColor: on ? Tokens.panel : Tokens.legend,
+        ),
+        onPressed: tap,
+        child: Text(label),
+      ),
+    );
     return Card(
       key: Key('channel$ch'),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+        padding: const EdgeInsets.fromLTRB(10, 8, 6, 2),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
                 Container(
-                  width: 12,
-                  height: 12,
+                  width: 10,
+                  height: 10,
                   decoration: BoxDecoration(
                     color: Tokens.channel(ch),
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 6),
                 Expanded(
                   child: Text(
-                    info.label,
+                    '${info.number}. ${info.label}',
                     style: const TextStyle(fontWeight: FontWeight.w600),
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
+                Text(
+                  '${info.noteCount} notes, '
+                  '${noteName(info.lowestNote)}–${noteName(info.highestNote)}',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
               ],
             ),
-            Text(
-              'Channel ${info.number}, ${info.noteCount} notes, '
-              '${noteName(info.lowestNote)}–${noteName(info.highestNote)}',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-            const SizedBox(height: 6),
-            Wrap(
-              spacing: 8,
+            const SizedBox(height: 4),
+            Row(
               children: [
-                FilterChip(
-                  key: Key('mute$ch'),
-                  label: const Text('Mute'),
-                  selected: muted,
-                  onSelected: (v) =>
-                      onChanged(s.copyWith(muted: toggled(s.muted, v))),
+                toggle(
+                  'Mute',
+                  muted,
+                  Key('mute$ch'),
+                  () => onChanged(s.copyWith(muted: toggled(s.muted, !muted))),
                 ),
-                FilterChip(
-                  key: Key('solo$ch'),
-                  label: const Text('Solo'),
-                  selected: solo,
-                  onSelected: (v) =>
-                      onChanged(s.copyWith(solo: toggled(s.solo, v))),
+                const SizedBox(width: 4),
+                toggle(
+                  'Solo',
+                  solo,
+                  Key('solo$ch'),
+                  () => onChanged(s.copyWith(solo: toggled(s.solo, !solo))),
                 ),
-                FilterChip(
-                  key: Key('lead$ch'),
-                  label: const Text('Lead'),
-                  selected: lead,
-                  onSelected: (v) => onChanged(s.copyWith(lead: v ? ch : null)),
+                const SizedBox(width: 4),
+                toggle(
+                  'Lead',
+                  lead,
+                  Key('lead$ch'),
+                  () => onChanged(s.copyWith(lead: lead ? null : ch)),
+                ),
+                const Spacer(),
+                const Text('Oct'),
+                IconButton(
+                  key: Key('octDown$ch'),
+                  tooltip: 'Octave down',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: octave > -MusicSettings.maxChannelOctave
+                      ? () => onChanged(
+                          s.copyWith(
+                            octave: {...s.octave, ch: octave - 1}
+                              ..removeWhere((_, x) => x == 0),
+                          ),
+                        )
+                      : null,
+                  icon: const Icon(Icons.remove, size: 18),
+                ),
+                SizedBox(
+                  width: 22,
+                  child: Text(
+                    octave > 0 ? '+$octave' : '$octave',
+                    key: Key('octave$ch'),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontFeatures: tabular),
+                  ),
+                ),
+                IconButton(
+                  key: Key('octUp$ch'),
+                  tooltip: 'Octave up',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: octave < MusicSettings.maxChannelOctave
+                      ? () => onChanged(
+                          s.copyWith(
+                            octave: {...s.octave, ch: octave + 1}
+                              ..removeWhere((_, x) => x == 0),
+                          ),
+                        )
+                      : null,
+                  icon: const Icon(Icons.add, size: 18),
                 ),
               ],
-            ),
-            _Stepper(
-              key: Key('octave$ch'),
-              label: 'Octave',
-              value: octave,
-              min: -MusicSettings.maxChannelOctave,
-              max: MusicSettings.maxChannelOctave,
-              onChanged: (v) => onChanged(
-                s.copyWith(
-                  octave: {...s.octave, ch: v}..removeWhere((_, x) => x == 0),
-                ),
-              ),
             ),
             Row(
               children: [
-                const SizedBox(width: 64, child: Text('Level')),
+                const SizedBox(width: 40, child: Text('Level')),
                 Expanded(
                   child: Slider(
                     key: Key('level$ch'),
@@ -317,7 +393,7 @@ class _ChannelCard extends StatelessWidget {
                   ),
                 ),
                 SizedBox(
-                  width: 48,
+                  width: 44,
                   child: Text(
                     '$level %',
                     textAlign: TextAlign.right,
@@ -355,19 +431,19 @@ class _Stepper extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        SizedBox(width: 96, child: Text(label)),
+        SizedBox(width: 88, child: Text(label)),
         IconButton(
           tooltip: '$label down',
           onPressed: value > min ? () => onChanged(value - 1) : null,
           icon: const Icon(Icons.remove),
         ),
         SizedBox(
-          width: 40,
+          width: 36,
           child: Text(
             value > 0 ? '+$value' : '$value',
             textAlign: TextAlign.center,
             style: const TextStyle(
-              fontSize: 20,
+              fontSize: 16,
               fontWeight: FontWeight.w600,
               fontFeatures: tabular,
             ),

@@ -1,5 +1,7 @@
 # Features and screens
 
+**Navigation (2026-10-15):** four tabs: Player, Library, Live, Settings. Everything for one song is in **Song settings** (from the Player); everything else (output, profiles, export, developer options, help, about) is in **Settings**. Player and Live fit one screen without scrolling.
+
 The **Stop** button and the **Arm** state are visible on every screen that can produce output. Built as a safety rail that wraps the whole app (`AppFrame`), so it also stays on pushed pages such as Song settings while a song plays.
 
 1. **Player**
@@ -11,7 +13,7 @@ The **Stop** button and the **Arm** state are visible on every screen that can p
    - Output polarity: Normal / Inverted (`signal-design.md` §3a).
    - Live BPS meter and counters (`safety-engine.md` §5). Plus "Audio dropouts": times the phone ran out of audio (AudioTrack underruns), a diagnostic added 2026-10-15.
    - **Whole-song BPS graph**, computed before play from the event pass (`architecture.md` §3), with the limit line and dropped-pulse regions marked.
-2. **Song settings:** channels (mute/solo, note count, range), transpose, tempo, loop, profile picker.
+2. **Song settings:** profile, fit to the note range (As written / Fold each note / Shift song: octaves / Shift song: any key), transpose, tempo, channels (Mute, Solo, Lead, Octave, Level, note count, range), sound (melody only, pitch bend, velocity), loop A–B, reset.
 3. **Live** (built 2026-10-15; device behaviour UNVERIFIED)
    - On-screen keyboard: 2 octaves, octave buttons to move it (C0–C8), multi-touch, slide between keys; keys holding a voice light up.
    - Input device picker: USB MIDI and Bluetooth LE MIDI.

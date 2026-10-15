@@ -18,6 +18,7 @@ int? octaveShiftIntoRange(
   RangeMode mode,
 ) {
   if (frequency >= min && frequency <= max) return 0;
+  if (mode == RangeMode.keep) return 0;
   if (mode == RangeMode.drop) return null;
   var shift = 0;
   var f = frequency;

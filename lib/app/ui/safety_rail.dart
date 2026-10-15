@@ -23,7 +23,7 @@ class SafetyRail extends StatelessWidget {
         final armed = arm.armed;
         return Container(
           color: armed ? Tokens.hazard : Tokens.panel,
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+          padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
           child: Row(
             children: [
               Expanded(
@@ -41,7 +41,7 @@ class SafetyRail extends StatelessWidget {
                     onTap: () =>
                         armed ? arm.disarm('Disarmed by you.') : arm.arm(),
                     child: SizedBox(
-                      height: 64,
+                      height: 52,
                       child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 12),
                         child: Row(
@@ -68,8 +68,10 @@ class SafetyRail extends StatelessWidget {
                                   Text(
                                     armed ? 'Armed' : 'Disarmed',
                                     key: const Key('armState'),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
-                                      fontSize: 20,
+                                      fontSize: 18,
                                       fontWeight: FontWeight.w700,
                                       color: armed
                                           ? Tokens.onHazard
@@ -84,7 +86,7 @@ class SafetyRail extends StatelessWidget {
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
-                                      fontSize: 13,
+                                      fontSize: 12,
                                       color: armed
                                           ? Tokens.onHazard
                                           : Tokens.legendDim,
@@ -102,8 +104,8 @@ class SafetyRail extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               SizedBox(
-                width: 120,
-                height: 64,
+                width: 110,
+                height: 52,
                 child: FilledButton(
                   key: const Key('stop'),
                   style: FilledButton.styleFrom(
@@ -114,7 +116,7 @@ class SafetyRail extends StatelessWidget {
                     ),
                     textStyle: const TextStyle(
                       fontFamily: 'Barlow',
-                      fontSize: 25,
+                      fontSize: 22,
                       fontWeight: FontWeight.w700,
                     ),
                   ),

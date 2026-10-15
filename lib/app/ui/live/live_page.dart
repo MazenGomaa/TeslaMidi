@@ -1,14 +1,14 @@
-/// Live (docs/design.md §4, screens.md §3): input device picker, the
-/// keyboard, sustain, the same profile, meter and safety as the player, and
-/// a note that Bluetooth adds delay.
+/// Live (screens.md §3), one screen without scrolling (user 2026-10-15):
+/// profile and MIDI input on one row, Start/Stop with the note readout, the
+/// meter, and the keyboard taking the rest of the height.
 library;
 
 import 'package:flutter/material.dart';
 
 import '../../../core/midi/channel_info.dart' show noteName;
-import '../../../core/profile/profile.dart';
 import '../../live/live_controller.dart';
 import '../../player/player_controller.dart';
+import '../player/profile_chip.dart';
 import '../theme.dart';
 import 'keyboard.dart';
 
@@ -35,150 +35,150 @@ class _LivePageState extends State<LivePage> {
     return ListenableBuilder(
       listenable: Listenable.merge([live, player, live.arm]),
       builder: (context, _) {
-        final t = Theme.of(context).textTheme;
         final c = live.counters;
-        final limit = player.profile.effectiveSafety().settings.effectiveMaxBps;
+        final safety = player.profile.effectiveSafety().settings;
+        final open = live.devices.where((d) => d.open).firstOrNull;
         return Scaffold(
-          appBar: AppBar(title: const Text('Live')),
-          body: Column(
-            children: [
-              Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          body: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
                   children: [
-                    if (live.message != null)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: Text(
-                          live.message!,
-                          key: const Key('liveMessage'),
-                          style: const TextStyle(color: Tokens.hazard),
-                        ),
+                    Text('Live', style: Theme.of(context).textTheme.titleLarge),
+                    const SizedBox(width: 10),
+                    Flexible(child: ProfileChip(player: player)),
+                    const Spacer(),
+                    TextButton.icon(
+                      key: const Key('midiButton'),
+                      onPressed: () => _devices(context),
+                      icon: Icon(
+                        open == null ? Icons.piano_off : Icons.piano,
+                        size: 20,
                       ),
-                    const SizedBox(height: 8),
-                    DropdownButtonFormField<Profile>(
-                      key: const Key('liveProfile'),
-                      initialValue: player.profile,
-                      isExpanded: true,
-                      decoration: const InputDecoration(labelText: 'Profile'),
-                      items: [
-                        for (final x in player.profiles)
-                          DropdownMenuItem(
-                            value: x,
-                            child: Text(
-                              x.name,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                      ],
-                      onChanged: (x) =>
-                          x == null ? null : player.selectProfile(x),
-                    ),
-                    const SizedBox(height: 12),
-                    _Devices(live: live),
-                    const SizedBox(height: 12),
-                    SizedBox(
-                      height: 64,
-                      child: FilledButton.icon(
-                        key: const Key('liveStart'),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: live.running
-                              ? Tokens.control
-                              : Tokens.legend,
-                          foregroundColor: live.running
-                              ? Tokens.legend
-                              : Tokens.panel,
-                        ),
-                        onPressed: live.running
-                            ? () => live.stop()
-                            : (live.arm.armed ? live.start : null),
-                        icon: Icon(
-                          live.running ? Icons.stop : Icons.play_arrow,
-                        ),
-                        label: Text(
-                          live.running ? 'Stop live' : 'Start live',
-                          style: const TextStyle(fontSize: 20),
-                        ),
+                      label: Text(
+                        open == null ? 'MIDI' : open.name,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                    ),
-                    if (!live.arm.armed)
-                      const Padding(
-                        padding: EdgeInsets.only(top: 4),
-                        child: Text(
-                          'Arm to play live.',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(color: Tokens.legendDim),
-                        ),
-                      ),
-                    const SizedBox(height: 12),
-                    Container(
-                      height: 56,
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      decoration: BoxDecoration(
-                        color: Tokens.display,
-                        borderRadius: BorderRadius.circular(
-                          Tokens.displayRadius,
-                        ),
-                        border: Border.all(color: Tokens.displayFrame),
-                      ),
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        live.sounding.isEmpty
-                            ? '–'
-                            : live.sounding
-                                  .map(
-                                    (n) =>
-                                        '${noteName(n.note)} ${n.frequency.toStringAsFixed(1)} Hz',
-                                  )
-                                  .join('   '),
-                        key: const Key('liveReadout'),
-                        style: const TextStyle(
-                          color: Tokens.traceYellow,
-                          fontSize: 20,
-                          fontWeight: FontWeight.w600,
-                          fontFeatures: tabular,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Text(
-                          '${live.bps}',
-                          key: const Key('liveBps'),
-                          style: t.displaySmall,
-                        ),
-                        const SizedBox(width: 8),
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 6),
-                          child: Text(
-                            'BPS of ${limit.round()}'
-                            '${player.profile.safety.onTime == null ? '' : '   duty ${(live.bps * player.profile.safety.onTime! * 100).toStringAsFixed(1)} %'}',
-                          ),
-                        ),
-                      ],
-                    ),
-                    Text(
-                      'Sent ${c?.sent ?? 0}   Gap ${c?.droppedGap ?? 0}   '
-                      'Limit ${c?.droppedLimit ?? 0}',
-                      key: const Key('liveCounters'),
-                      style: const TextStyle(fontFeatures: tabular),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Bluetooth adds delay; a wired USB-C audio adapter is '
-                      'faster.',
-                      style: t.bodySmall,
                     ),
                   ],
                 ),
-              ),
-              _KeyboardBar(live: live),
-              SizedBox(
-                height: 150,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                if (live.message != null)
+                  Text(
+                    live.message!,
+                    key: const Key('liveMessage'),
+                    maxLines: 2,
+                    style: const TextStyle(color: Tokens.hazard, fontSize: 13),
+                  ),
+                const SizedBox(height: 6),
+                SizedBox(
+                  height: 52,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: FilledButton.icon(
+                          key: const Key('liveStart'),
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size.fromHeight(52),
+                            backgroundColor: live.running
+                                ? Tokens.control
+                                : Tokens.legend,
+                            foregroundColor: live.running
+                                ? Tokens.legend
+                                : Tokens.panel,
+                          ),
+                          onPressed: live.running
+                              ? () => live.stop()
+                              : (live.arm.armed ? live.start : null),
+                          icon: Icon(
+                            live.running ? Icons.stop : Icons.play_arrow,
+                          ),
+                          label: Text(
+                            live.running
+                                ? 'Stop live'
+                                : (live.arm.armed
+                                      ? 'Start live'
+                                      : 'Arm to play'),
+                            style: const TextStyle(fontSize: 16),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Container(
+                          height: 52,
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          decoration: BoxDecoration(
+                            color: Tokens.display,
+                            borderRadius: BorderRadius.circular(
+                              Tokens.displayRadius,
+                            ),
+                            border: Border.all(color: Tokens.displayFrame),
+                          ),
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            live.sounding.isEmpty
+                                ? '–'
+                                : live.sounding
+                                      .map(
+                                        (n) =>
+                                            '${noteName(n.note)} ${n.frequency.toStringAsFixed(1)} Hz',
+                                      )
+                                      .join('  '),
+                            key: const Key('liveReadout'),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Tokens.traceYellow,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                              fontFeatures: tabular,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      '${live.bps}',
+                      key: const Key('liveBps'),
+                      style: Theme.of(context).textTheme.displaySmall,
+                    ),
+                    const SizedBox(width: 6),
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Text(
+                        'BPS of ${safety.effectiveMaxBps.round()}'
+                        '${safety.onTime == null ? '' : '\nduty ${(live.bps * safety.onTime! * 100).toStringAsFixed(1)} %'}',
+                        style: const TextStyle(fontSize: 12, height: 1.1),
+                      ),
+                    ),
+                    Expanded(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerRight,
+                        child: Text(
+                          'Sent ${c?.sent ?? 0}  Gap ${c?.droppedGap ?? 0}  '
+                          'Limit ${c?.droppedLimit ?? 0}',
+                          key: const Key('liveCounters'),
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontFeatures: tabular,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                _KeyboardBar(live: live),
+                Expanded(
                   child: PianoKeyboard(
                     base: live.keyboardBase,
                     held: live.heldKeys,
@@ -187,14 +187,22 @@ class _LivePageState extends State<LivePage> {
                     onUp: live.keyUp,
                   ),
                 ),
-              ),
-              const SizedBox(height: 8),
-            ],
+              ],
+            ),
           ),
         );
       },
     );
   }
+
+  Future<void> _devices(BuildContext context) => showModalBottomSheet<void>(
+    context: context,
+    backgroundColor: Tokens.panel,
+    builder: (_) => ListenableBuilder(
+      listenable: widget.live,
+      builder: (context, _) => _DeviceSheet(live: widget.live),
+    ),
+  );
 }
 
 class _KeyboardBar extends StatelessWidget {
@@ -203,119 +211,126 @@ class _KeyboardBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      child: Row(
-        children: [
-          IconButton(
-            key: const Key('octaveDown'),
-            tooltip: 'Octave down',
-            onPressed: live.keyboardBase > 12
-                ? () => live.shiftOctave(-1)
-                : null,
-            icon: const Icon(Icons.chevron_left),
-          ),
-          Text(
-            'C${live.keyboardBase ~/ 12 - 1}–C${live.keyboardBase ~/ 12 + 1}',
-            style: const TextStyle(fontFeatures: tabular),
-          ),
-          IconButton(
-            key: const Key('octaveUp'),
-            tooltip: 'Octave up',
-            onPressed: live.keyboardBase < 96
-                ? () => live.shiftOctave(1)
-                : null,
-            icon: const Icon(Icons.chevron_right),
-          ),
-          const Spacer(),
-          // Hold to sustain, like a pedal.
-          Listener(
-            onPointerDown: (_) => live.setPedal(true),
-            onPointerUp: (_) => live.setPedal(false),
-            onPointerCancel: (_) => live.setPedal(false),
-            child: Container(
-              key: const Key('pedal'),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              decoration: BoxDecoration(
-                color: live.pedal ? Tokens.legend : Tokens.control,
-                borderRadius: BorderRadius.circular(Tokens.radius),
-              ),
-              child: Text(
-                'Sustain',
-                style: TextStyle(
-                  color: live.pedal ? Tokens.panel : Tokens.legend,
-                  fontWeight: FontWeight.w600,
-                ),
+    return Row(
+      children: [
+        IconButton(
+          key: const Key('octaveDown'),
+          tooltip: 'Octave down',
+          onPressed: live.keyboardBase > 12 ? () => live.shiftOctave(-1) : null,
+          icon: const Icon(Icons.chevron_left),
+        ),
+        Text(
+          'C${live.keyboardBase ~/ 12 - 1}–C${live.keyboardBase ~/ 12 + 1}',
+          style: const TextStyle(fontFeatures: tabular),
+        ),
+        IconButton(
+          key: const Key('octaveUp'),
+          tooltip: 'Octave up',
+          onPressed: live.keyboardBase < 96 ? () => live.shiftOctave(1) : null,
+          icon: const Icon(Icons.chevron_right),
+        ),
+        const Spacer(),
+        // Hold to sustain, like a pedal.
+        Listener(
+          onPointerDown: (_) => live.setPedal(true),
+          onPointerUp: (_) => live.setPedal(false),
+          onPointerCancel: (_) => live.setPedal(false),
+          child: Container(
+            key: const Key('pedal'),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+            decoration: BoxDecoration(
+              color: live.pedal ? Tokens.legend : Tokens.control,
+              borderRadius: BorderRadius.circular(Tokens.radius),
+            ),
+            child: Text(
+              'Sustain',
+              style: TextStyle(
+                color: live.pedal ? Tokens.panel : Tokens.legend,
+                fontWeight: FontWeight.w600,
               ),
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
 
-class _Devices extends StatelessWidget {
+class _DeviceSheet extends StatelessWidget {
   final LiveController live;
-  const _Devices({required this.live});
+  const _DeviceSheet({required this.live});
 
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
-    if (live.midi == null || !live.midiAvailable) {
-      return Text(
-        'MIDI input: not available on this phone. Use the keyboard below.',
-        style: t.bodySmall,
-      );
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(child: Text('MIDI input', style: t.titleMedium)),
-            TextButton.icon(
-              key: const Key('scanBle'),
-              onPressed: live.scanning ? null : live.scan,
-              icon: live.scanning
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.bluetooth_searching),
-              label: Text(live.scanning ? 'Scanning' : 'Scan Bluetooth'),
+            Row(
+              children: [
+                Expanded(child: Text('MIDI input', style: t.titleMedium)),
+                if (live.midi != null && live.midiAvailable)
+                  TextButton.icon(
+                    key: const Key('scanBle'),
+                    onPressed: live.scanning ? null : live.scan,
+                    icon: live.scanning
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.bluetooth_searching),
+                    label: Text(live.scanning ? 'Scanning' : 'Scan Bluetooth'),
+                  ),
+              ],
+            ),
+            if (live.midi == null || !live.midiAvailable)
+              Text(
+                'MIDI input is not available on this phone. Use the '
+                'on-screen keyboard.',
+                style: t.bodySmall,
+              )
+            else if (live.devices.isEmpty)
+              Text(
+                'Connect a USB MIDI keyboard (USB-C adapter) or scan for a '
+                'Bluetooth MIDI device.',
+                style: t.bodySmall,
+              ),
+            for (final d in live.devices)
+              ListTile(
+                key: Key('midi_${d.id}'),
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(
+                  d.kind == 'usb'
+                      ? Icons.usb
+                      : (d.kind == 'bluetooth' ? Icons.bluetooth : Icons.piano),
+                ),
+                title: Text(d.name),
+                subtitle: Text(d.open ? 'Connected' : d.kind),
+                trailing: d.open
+                    ? TextButton(
+                        onPressed: live.closeDevice,
+                        child: const Text('Disconnect'),
+                      )
+                    : TextButton(
+                        onPressed: () => live.openDevice(d.id),
+                        child: const Text('Connect'),
+                      ),
+              ),
+            const SizedBox(height: 8),
+            Text(
+              'Bluetooth output adds delay; a wired USB-C audio adapter is '
+              'faster.',
+              style: t.bodySmall,
             ),
           ],
         ),
-        if (live.devices.isEmpty)
-          Text(
-            'Connect a USB MIDI keyboard (USB-C adapter) or scan for a '
-            'Bluetooth MIDI device.',
-            style: t.bodySmall,
-          ),
-        for (final d in live.devices)
-          ListTile(
-            key: Key('midi_${d.id}'),
-            contentPadding: EdgeInsets.zero,
-            leading: Icon(
-              d.kind == 'usb'
-                  ? Icons.usb
-                  : (d.kind == 'bluetooth' ? Icons.bluetooth : Icons.piano),
-            ),
-            title: Text(d.name),
-            subtitle: Text(d.open ? 'Connected' : d.kind),
-            trailing: d.open
-                ? TextButton(
-                    onPressed: live.closeDevice,
-                    child: const Text('Disconnect'),
-                  )
-                : TextButton(
-                    onPressed: () => live.openDevice(d.id),
-                    child: const Text('Connect'),
-                  ),
-          ),
-      ],
+      ),
     );
   }
 }

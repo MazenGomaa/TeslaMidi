@@ -1,6 +1,7 @@
-/// More (docs/design.md §4): Output (polarity, volume warning level, sample
-/// rate), Help, Export WAV, About (7 taps on the version unlock developer
-/// options).
+/// Settings: everything that is not per song, in one place (user
+/// 2026-10-15: settings were scattered). Output (polarity, volume warning,
+/// sample rate), Profiles, Tools (export, developer options), Help, About (7
+/// taps on the version unlock developer options).
 library;
 
 import 'package:flutter/material.dart';
@@ -15,7 +16,7 @@ import 'help_page.dart';
 /// Shown in About; keep in step with pubspec.yaml.
 const appVersion = '1.0.0';
 
-class MorePage extends StatelessWidget {
+class SettingsPage extends StatelessWidget {
   final PlayerController player;
   final VolumeGuard? volume;
   final DevOptions? dev;
@@ -26,13 +27,17 @@ class MorePage extends StatelessWidget {
   /// Exports the current song as WAV; null hides the entry.
   final Future<String> Function()? exportWav;
 
-  const MorePage({
+  /// Opens profile management.
+  final WidgetBuilder? profilesPage;
+
+  const SettingsPage({
     super.key,
     required this.player,
     this.volume,
     this.dev,
     this.devPage,
     this.exportWav,
+    this.profilesPage,
   });
 
   @override
@@ -43,7 +48,7 @@ class MorePage extends StatelessWidget {
         final t = Theme.of(context).textTheme;
         final v = volume;
         return Scaffold(
-          appBar: AppBar(title: const Text('More')),
+          appBar: AppBar(title: const Text('Settings')),
           body: ListView(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
             children: [
@@ -119,7 +124,25 @@ class MorePage extends StatelessWidget {
                 '${dev?.forcedRate == null ? '' : ' (forced by developer options)'}',
                 style: t.bodySmall,
               ),
-              const Divider(height: 32),
+              const Divider(height: 28),
+              Text('Profiles', style: t.titleMedium),
+              ListTile(
+                key: const Key('openProfiles'),
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.tune),
+                title: const Text('Manage profiles'),
+                subtitle: Text(
+                  'Now: ${player.profile.name}. Add, edit, duplicate, import, '
+                  'export.',
+                ),
+                onTap: profilesPage == null
+                    ? null
+                    : () => Navigator.of(
+                        context,
+                      ).push(MaterialPageRoute<void>(builder: profilesPage!)),
+              ),
+              const Divider(height: 28),
+              Text('Tools and help', style: t.titleMedium),
               ListTile(
                 key: const Key('openHelp'),
                 contentPadding: EdgeInsets.zero,

@@ -232,7 +232,7 @@ void main() {
     expect(p.autoShift, -24);
     expect(p.effectiveProfile.music.transpose, -24);
 
-    await p.setSongSettings(p.songSettings.copyWith(autoOctave: false));
+    await p.setSongSettings(p.songSettings.copyWith(fit: FitMode.fold));
     expect(p.autoShift, 0);
     expect(p.effectiveProfile.music.transpose, 0);
     p.dispose();
@@ -242,7 +242,7 @@ void main() {
     songs = songs2;
     final q = make();
     await q.load('high.mid', high);
-    expect(q.songSettings.autoOctave, isFalse);
+    expect(q.songSettings.fit, FitMode.fold);
     expect(q.autoShift, 0);
     q.dispose();
   });

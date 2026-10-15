@@ -2,6 +2,9 @@ import 'package:flutter/material.dart' hide RepeatMode;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tesla_midi/app/output/audio_output.dart';
 import 'package:tesla_midi/app/ui/more/help_page.dart';
+import 'package:tesla_midi/app/ui/live/live_page.dart';
+import 'package:tesla_midi/app/ui/player/player_page.dart';
+import 'package:tesla_midi/app/ui/theme.dart';
 import 'package:tesla_midi/core/tunes/builtin_tunes.dart';
 import 'package:tesla_midi/main.dart';
 
@@ -36,6 +39,12 @@ Future<void> settle(WidgetTester tester) async {
   }
 }
 
+/// A channel toggle is "on" when it is filled with the legend colour.
+bool selected(WidgetTester tester, String key) {
+  final b = tester.widget<OutlinedButton>(find.byKey(Key(key)));
+  return b.style?.backgroundColor?.resolve({}) == Tokens.legend;
+}
+
 Future<void> unmount(WidgetTester tester) async {
   await tester.pumpWidget(const SizedBox());
   await tester.pump(const Duration(seconds: 1));
@@ -46,7 +55,7 @@ void main() {
     tester,
   ) async {
     await pumpApp(tester);
-    for (final tab in ['Player', 'Library', 'Live', 'Profiles', 'More']) {
+    for (final tab in ['Player', 'Library', 'Live', 'Settings']) {
       await tester.tap(find.byKey(Key('tab$tab')));
       await tester.pump();
       expect(find.byKey(const Key('arm')), findsOneWidget, reason: tab);
@@ -70,7 +79,6 @@ void main() {
     await tester.tap(find.byKey(const Key('open')));
     await settle(tester);
     expect(find.text('scale.mid'), findsOneWidget);
-    expect(find.text('Arm to play.'), findsOneWidget);
     final play = find.byKey(const Key('playPause'));
     expect(tester.widget<FilledButton>(play).onPressed, isNull);
 
@@ -106,7 +114,7 @@ void main() {
     );
     await tester.pump(const Duration(seconds: 2));
     expect(find.byKey(const Key('volumeWarning')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('tabMore')));
+    await tester.tap(find.byKey(const Key('tabSettings')));
     await tester.pump();
     for (var i = 0; i < 4; i++) {
       await tester.tap(find.byTooltip('Warn earlier'));
@@ -138,14 +146,10 @@ void main() {
     expect(find.byKey(const Key('channel1')), findsOneWidget);
     await tester.tap(find.byKey(const Key('lead1')));
     await settle(tester);
-    final chip = tester.widget<FilterChip>(find.byKey(const Key('lead1')));
-    expect(chip.selected, isTrue);
+    expect(selected(tester, 'lead1'), isTrue);
     await tester.tap(find.byKey(const Key('mute0')));
     await settle(tester);
-    expect(
-      tester.widget<FilterChip>(find.byKey(const Key('mute0'))).selected,
-      isTrue,
-    );
+    expect(selected(tester, 'mute0'), isTrue);
     await unmount(tester);
   });
 
@@ -162,7 +166,7 @@ void main() {
 
   testWidgets('help shows the required safety text', (tester) async {
     await pumpApp(tester);
-    await tester.tap(find.byKey(const Key('tabMore')));
+    await tester.tap(find.byKey(const Key('tabSettings')));
     await tester.pump();
     await tester.tap(find.byKey(const Key('openHelp')));
     await tester.pumpAndSettle();
@@ -172,7 +176,7 @@ void main() {
 
   testWidgets('7 taps on the version unlock developer options', (tester) async {
     await pumpApp(tester);
-    await tester.tap(find.byKey(const Key('tabMore')));
+    await tester.tap(find.byKey(const Key('tabSettings')));
     await tester.pump();
     expect(find.byKey(const Key('openDev')), findsNothing);
     final version = find.byKey(const Key('version'));
@@ -188,7 +192,7 @@ void main() {
   testWidgets('developer options: warning strip, test signal into the '
       'player, turn off', (tester) async {
     await pumpApp(tester);
-    await tester.tap(find.byKey(const Key('tabMore')));
+    await tester.tap(find.byKey(const Key('tabSettings')));
     await tester.pump();
     final version = find.byKey(const Key('version'));
     await tester.ensureVisible(version);
@@ -208,7 +212,7 @@ void main() {
     await tester.tap(find.byKey(const Key('sigSingle')));
     await settle(tester);
     expect(find.text('Test: single pulse every second'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('tabMore')));
+    await tester.tap(find.byKey(const Key('tabSettings')));
     await tester.pump();
     await tester.tap(find.byKey(const Key('openDev')));
     await settle(tester);
@@ -226,6 +230,37 @@ void main() {
     await tester.tap(off);
     await settle(tester);
     expect(find.byKey(const Key('openDev')), findsNothing);
+    await unmount(tester);
+  });
+
+  testWidgets('player and live fit one small screen: nothing scrolls', (
+    tester,
+  ) async {
+    final (_, files) = await pumpApp(tester);
+    tester.view.physicalSize = const Size(1080, 2220); // 360×740 dp
+    tester.view.devicePixelRatio = 3;
+    await tester.pump();
+    final tune = builtInTunes.firstWhere((t) => t.id == 'melody_bass');
+    files.next = PickedFile(tune.fileName, tune.bytes);
+    await tester.tap(find.byKey(const Key('open')));
+    await settle(tester);
+    expect(
+      find.descendant(
+        of: find.byType(PlayerPage),
+        matching: find.byType(Scrollable),
+      ),
+      findsNothing,
+    );
+    await tester.tap(find.byKey(const Key('tabLive')));
+    await tester.pump();
+    expect(
+      find.descendant(
+        of: find.byType(LivePage),
+        matching: find.byType(Scrollable),
+      ),
+      findsNothing,
+    );
+    // Any overflow above would have failed the test.
     await unmount(tester);
   });
 }
