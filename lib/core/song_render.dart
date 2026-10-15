@@ -11,6 +11,7 @@
 /// the silence justifies.
 library;
 
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'midi/midi_song.dart';
@@ -30,19 +31,32 @@ class EventPass {
   final List<PulseEvent> events;
   final double songDuration;
   final int sampleRate;
-  const EventPass(this.events, this.songDuration, this.sampleRate);
+
+  /// Who held each voice when, in playback seconds (for the note view).
+  final List<VoiceSegment> segments;
+  const EventPass(
+    this.events,
+    this.songDuration,
+    this.sampleRate, [
+    this.segments = const [],
+  ]);
 
   factory EventPass.run(MidiSong song, Profile profile, int sampleRate) {
     if (profile.mode != ProfileMode.pulseTrain) {
       throw UnsupportedError('${profile.mode} is not available yet (M4).');
     }
-    final bursts = generateBursts(song, profile.music);
+    final g = generate(song, profile.music);
     final events = mergeBursts(
-      bursts,
+      g.bursts,
       sampleRate: sampleRate,
       width: profile.shape.width,
     );
-    return EventPass(events, song.duration / profile.music.tempo, sampleRate);
+    return EventPass(
+      events,
+      song.duration / profile.music.tempo,
+      sampleRate,
+      g.segments,
+    );
   }
 }
 
@@ -352,6 +366,42 @@ int _countAtOrBefore(Float64List sorted, double t) {
     }
   }
   return lo;
+}
+
+/// Pulses per time bin over the whole song, for the BPS graph
+/// (screens.md §1). Times are song (playback) seconds.
+class BpsGraph {
+  final double binSeconds;
+
+  /// Per bin: accepted pulses, and pulses dropped (gap or limit).
+  final Int32List accepted;
+  final Int32List dropped;
+  final double limitBps;
+
+  const BpsGraph(this.binSeconds, this.accepted, this.dropped, this.limitBps);
+
+  /// From a plan that starts at song time 0 ([RenderPlan.from]).
+  factory BpsGraph.from(RenderPlan plan, {double binSeconds = 0.25}) {
+    final duration = plan.outputDuration - plan.songZero;
+    final n = math.max(1, (duration / binSeconds).ceil());
+    final acc = Int32List(n), drop = Int32List(n);
+    void count(Float64List times, Int32List into) {
+      for (final t in times) {
+        final i = ((t - plan.songZero) / binSeconds).floor();
+        if (i >= 0 && i < n) into[i]++;
+      }
+    }
+
+    count(plan.accepted, acc);
+    count(plan.droppedGap, drop);
+    count(plan.droppedLimit, drop);
+    return BpsGraph(binSeconds, acc, drop, plan.safety.effectiveMaxBps);
+  }
+
+  int get length => accepted.length;
+
+  /// Accepted rate in bin [i], pulses per second.
+  double bpsAt(int i) => accepted[i] / binSeconds;
 }
 
 class PlaybackStats {

@@ -92,19 +92,52 @@ const melodyGapMax = 0.3; // seconds of playback time
 /// A3s between melody notes), UNVERIFIED as general rules.
 const melodyGapInterval = 5;
 
+/// One note holding one voice from [start] to [end] (playback seconds), at
+/// [frequency] (after transpose, channel octave and folding). For the note
+/// view.
+class VoiceSegment {
+  final int note;
+  final int channel;
+  final double start;
+  final double end;
+  final double frequency;
+  const VoiceSegment(
+    this.note,
+    this.channel,
+    this.start,
+    this.end,
+    this.frequency,
+  );
+}
+
+/// Bursts plus the voice segments that produced them.
+class Generated {
+  final List<Burst> bursts;
+
+  /// Sorted by start.
+  final List<VoiceSegment> segments;
+  const Generated(this.bursts, this.segments);
+}
+
 /// Generates burst times for [song] with [settings]. Output is sorted by time
 /// (ties: in voice-processing order).
-List<Burst> generateBursts(MidiSong song, MusicSettings settings) {
+List<Burst> generateBursts(MidiSong song, MusicSettings settings) =>
+    generate(song, settings).bursts;
+
+/// [generateBursts] plus who held each voice when.
+Generated generate(MidiSong song, MusicSettings settings) {
   final points = _points(song, settings);
   var mutes = const <_Mute>[];
   if (settings.melodyFocus && settings.polyphony == 1) {
     // First pass: who holds the voice when. Second pass: without fill-ins.
-    mutes = _fillInMutes(_run(points, settings, const [], null));
+    mutes = _fillInMutes(_run(points, settings, const [], null, null));
   }
   final out = <Burst>[];
-  _run(points, settings, mutes, out);
+  final voiced = <VoiceSegment>[];
+  _run(points, settings, mutes, out, voiced);
   out.sort((a, b) => a.time.compareTo(b.time));
-  return out;
+  voiced.sort((a, b) => a.start.compareTo(b.start));
+  return Generated(out, voiced);
 }
 
 /// Notes at or below [ceiling] may not take the voice in [start, end).
@@ -187,6 +220,7 @@ List<_Segment> _run(
   MusicSettings settings,
   List<_Mute> mutes,
   List<Burst>? out,
+  List<VoiceSegment>? voiced,
 ) {
   final bendRaw = List<int>.filled(16, 0);
   final bendRange = List<double>.filled(16, 2);
@@ -205,6 +239,14 @@ List<_Segment> _run(
   final voices = <_Instance, _Voice>{};
   final freed = <_Voice>[];
   final segments = <_Segment>[];
+  final since = <_Instance, double>{};
+  void close(_Instance inst, double end, _Voice v) {
+    final s = since.remove(inst);
+    if (voiced != null && s != null && end > s) {
+      voiced.add(VoiceSegment(inst.note, inst.channel, s, end, v.frequency));
+    }
+  }
+
   var m = 0; // first mute that may still apply
 
   var p = 0;
@@ -271,6 +313,7 @@ List<_Segment> _run(
     }
     voices.removeWhere((inst, v) {
       if (chosen.contains(inst)) return false;
+      close(inst, t, v);
       freed.add(v);
       return true;
     });
@@ -278,11 +321,15 @@ List<_Segment> _run(
     for (final inst in chosen) {
       final v = voices[inst];
       if (v == null) {
+        since[inst] = t;
         final f = freqOf(inst);
         voices[inst] = freed.isEmpty
             ? _Voice(f, t) // first burst at t
             : _Voice.continuing(freed.removeLast(), t, f);
       } else if (touchedChannels.contains(inst.channel)) {
+        // A bend starts a new segment, so each one has one frequency.
+        close(inst, t, v);
+        since[inst] = t;
         v.retune(t, freqOf(inst));
       }
     }
@@ -307,6 +354,10 @@ List<_Segment> _run(
     }
   }
 
+  final last = points.isEmpty ? 0.0 : points.last.time;
+  for (final e in voices.entries.toList()) {
+    close(e.key, last, e.value);
+  }
   return segments;
 }
 
