@@ -4,6 +4,7 @@ import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';
 
+import '../../core/midi/channel_info.dart';
 import '../../core/midi/midi_song.dart';
 import '../../core/midi/smf_parser.dart';
 import '../../core/profile/builtin_profiles.dart';
@@ -18,6 +19,7 @@ import '../../core/synth/range_fit.dart';
 import '../output/arm_controller.dart';
 import '../output/audio_output.dart';
 import '../storage/profile_store.dart';
+import '../storage/recent_files.dart';
 import '../storage/song_settings_store.dart';
 
 enum PlayerState { empty, loading, ready, playing, paused }
@@ -39,6 +41,9 @@ class PlayerController extends ChangeNotifier {
 
   /// Per-song settings. Null: nothing is remembered (tests).
   final SongSettingsStore? songStore;
+
+  /// Recent files for the Library. Null: none kept (tests).
+  final RecentFiles? recent;
   final Future<T> Function<T>(T Function() work) _compute;
 
   PlayerController({
@@ -48,6 +53,7 @@ class PlayerController extends ChangeNotifier {
     this.settings,
     this.profileStore,
     this.songStore,
+    this.recent,
     Future<T> Function<T>(T Function() work)? compute,
   }) : _compute = compute ?? _isolateRun {
     _eventSub = output.events.listen(_onOutputEvent);
@@ -98,6 +104,9 @@ class PlayerController extends ChangeNotifier {
   MidiSong? _song;
   EventPass? _pass;
   int? _sampleRate;
+
+  /// Output rate in use (null until the first song loads).
+  int? get sampleRate => _sampleRate;
 
   List<StoredProfile> get profileEntries =>
       profileStore?.all ??
@@ -175,6 +184,12 @@ class PlayerController extends ChangeNotifier {
   /// The loaded song, if any (for the note view and channel list).
   MidiSong? get song => _song;
 
+  /// Channels that have notes, for the song settings (computed once per
+  /// song).
+  List<ChannelInfo> get channels =>
+      _channels ??= _song == null ? const [] : channelSummaries(_song!);
+  List<ChannelInfo>? _channels;
+
   /// Who held each voice when, in playback seconds (note view).
   List<VoiceSegment> get segments => _pass?.segments ?? const [];
 
@@ -241,6 +256,7 @@ class PlayerController extends ChangeNotifier {
         return (song, pass, shift, graph);
       });
       _song = result.$1;
+      _channels = null;
       _pass = result.$2;
       autoShift = result.$3;
       graph = result.$4;
@@ -248,6 +264,7 @@ class PlayerController extends ChangeNotifier {
       _songKey = key;
       await _saveSongSettings();
       await _rememberLastSong(name, bytes);
+      await recent?.add(key, name, bytes);
       position = 0;
       _base = PlaybackStats.zero;
       dropouts = _dropoutBase = 0;
@@ -261,6 +278,24 @@ class PlayerController extends ChangeNotifier {
       return;
     }
     notifyListeners();
+  }
+
+  /// Call after profiles were added, edited or deleted: the current one is
+  /// re-read (an edit applies at once, also while playing).
+  Future<void> profilesChanged() async {
+    final entry = profileEntries.where((e) => e.id == profileId).firstOrNull;
+    if (entry == null) {
+      // Deleted: back to the first profile.
+      final first = profileEntries.first;
+      await selectProfile(first.profile, id: first.id);
+      return;
+    }
+    if (!identical(entry.profile, profile)) {
+      profile = entry.profile;
+      await _settingsChanged();
+    } else {
+      notifyListeners();
+    }
   }
 
   /// Selects a profile (by store id when given). Allowed while playing:

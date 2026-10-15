@@ -30,6 +30,11 @@ class SongSettings {
 
   /// Per-channel controls (MusicSettings.leadChannel / channelOctave /
   /// channelLevel). Level in percent, 0–100.
+  /// Pitch bend on/off, and velocity as pulse density (design.md: song
+  /// settings).
+  final bool pitchBend;
+  final VelocityMode velocity;
+
   final int? lead;
   final Map<int, int> octave;
   final Map<int, int> level;
@@ -50,6 +55,8 @@ class SongSettings {
     this.autoOctave = true,
     this.keyChange = true,
     this.melodyFocus = false,
+    this.pitchBend = true,
+    this.velocity = VelocityMode.ignore,
     this.lead,
     this.octave = const {},
     this.level = const {},
@@ -67,6 +74,8 @@ class SongSettings {
     bool? autoOctave,
     bool? keyChange,
     bool? melodyFocus,
+    bool? pitchBend,
+    VelocityMode? velocity,
     Object? lead = _keep,
     Map<int, int>? octave,
     Map<int, int>? level,
@@ -82,6 +91,8 @@ class SongSettings {
     autoOctave: autoOctave ?? this.autoOctave,
     keyChange: keyChange ?? this.keyChange,
     melodyFocus: melodyFocus ?? this.melodyFocus,
+    pitchBend: pitchBend ?? this.pitchBend,
+    velocity: velocity ?? this.velocity,
     lead: identical(lead, _keep) ? this.lead : lead as int?,
     octave: octave ?? this.octave,
     level: level ?? this.level,
@@ -100,6 +111,8 @@ class SongSettings {
     mutedChannels: muted,
     soloChannels: solo,
     melodyFocus: melodyFocus,
+    pitchBend: pitchBend,
+    velocity: velocity,
     leadChannel: lead,
     channelOctave: octave,
     channelLevel: {for (final e in level.entries) e.key: e.value / 100},
@@ -111,6 +124,8 @@ class SongSettings {
     'autoOctave': autoOctave,
     'keyChange': keyChange,
     'melodyFocus': melodyFocus,
+    'pitchBend': pitchBend,
+    'velocity': velocity.name,
     if (lead != null) 'lead': lead,
     if (octave.isNotEmpty)
       'octave': {for (final e in octave.entries) '${e.key}': e.value},
@@ -151,6 +166,11 @@ class SongSettings {
       autoOctave: j['autoOctave'] is bool ? j['autoOctave']! as bool : true,
       keyChange: j['keyChange'] is bool ? j['keyChange']! as bool : true,
       melodyFocus: j['melodyFocus'] is bool ? j['melodyFocus']! as bool : false,
+      pitchBend: j['pitchBend'] is bool ? j['pitchBend']! as bool : true,
+      velocity: VelocityMode.values.firstWhere(
+        (v) => v.name == j['velocity'],
+        orElse: () => VelocityMode.ignore,
+      ),
       lead: leadValue is int && leadValue >= 0 && leadValue < 16
           ? leadValue
           : null,

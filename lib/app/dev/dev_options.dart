@@ -1,0 +1,73 @@
+/// Developer options state (music-and-profiles.md §4): hidden until the
+/// version is tapped 7 times. While anything differs from its default, every
+/// screen shows a warning.
+library;
+
+import 'package:flutter/foundation.dart';
+
+import '../output/audio_output.dart';
+
+enum SampleRateChoice { native, rate44100, rate48000 }
+
+class DevOptions extends ChangeNotifier {
+  static const String unlockedKey = 'devUnlocked';
+  static const String sampleRateKey = 'devSampleRate';
+  static const int tapsToUnlock = 7;
+
+  final SettingsStore? settings;
+  DevOptions({this.settings});
+
+  bool unlocked = false;
+  int _taps = 0;
+
+  /// Output sample rate override (default: the device's native rate).
+  SampleRateChoice sampleRate = SampleRateChoice.native;
+
+  /// Forced rate, or null for native.
+  int? get forcedRate => switch (sampleRate) {
+    SampleRateChoice.native => null,
+    SampleRateChoice.rate44100 => 44100,
+    SampleRateChoice.rate48000 => 48000,
+  };
+
+  /// True when any developer option differs from its default.
+  bool get changed => sampleRate != SampleRateChoice.native;
+
+  Future<void> load() async {
+    unlocked = await settings?.getString(unlockedKey) == 'true';
+    final r = await settings?.getString(sampleRateKey);
+    sampleRate = SampleRateChoice.values.firstWhere(
+      (c) => c.name == r,
+      orElse: () => SampleRateChoice.native,
+    );
+    notifyListeners();
+  }
+
+  /// A tap on the version. Returns taps still needed (0 = unlocked).
+  int tap() {
+    if (unlocked) return 0;
+    _taps++;
+    if (_taps >= tapsToUnlock) {
+      unlocked = true;
+      settings?.setString(unlockedKey, 'true');
+      notifyListeners();
+      return 0;
+    }
+    return tapsToUnlock - _taps;
+  }
+
+  Future<void> lock() async {
+    unlocked = false;
+    _taps = 0;
+    sampleRate = SampleRateChoice.native;
+    await settings?.setString(unlockedKey, 'false');
+    await settings?.setString(sampleRateKey, sampleRate.name);
+    notifyListeners();
+  }
+
+  Future<void> setSampleRate(SampleRateChoice c) async {
+    sampleRate = c;
+    notifyListeners();
+    await settings?.setString(sampleRateKey, c.name);
+  }
+}

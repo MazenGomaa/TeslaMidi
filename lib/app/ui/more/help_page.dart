@@ -1,0 +1,109 @@
+/// Help (screens.md §6): the coil background, signal and limits in plain
+/// words, Bluetooth tips, and the required safety text (safety-engine.md §7,
+/// signal-design.md §6).
+library;
+
+import 'package:flutter/material.dart';
+
+/// Required wording (safety-engine.md §7). Tests check it is shown.
+const requiredSafetyText =
+    'These limits cover only this app\'s audio. They are not a substitute '
+    'for hardware protection (a duty limiter and over-current detection in '
+    'the coil). Other apps\' sounds also reach the coil and bypass these '
+    'limits.';
+
+class HelpPage extends StatelessWidget {
+  const HelpPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    Widget h(String s) => Padding(
+      padding: const EdgeInsets.only(top: 20, bottom: 6),
+      child: Text(s, style: t.titleMedium),
+    );
+    Widget p(String s) =>
+        Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(s));
+    return Scaffold(
+      appBar: AppBar(title: const Text('Help')),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
+        children: [
+          h('Safety first'),
+          p(requiredSafetyText),
+          p(
+            'The app starts disarmed. Nothing is output until you arm. Stop '
+            'silences the output at once and disarms. The app also stops and '
+            'disarms when another app takes the audio, when the output '
+            'device changes and when headphones or the receiver disconnect.',
+          ),
+          h('How the coil uses the sound'),
+          p(
+            'The interrupter fires one burst each time the audio crosses its '
+            'threshold. The burst length is set by the interrupter\'s on-time '
+            'knob, not by the app. The pitch you hear is the number of bursts '
+            'per second (BPS).',
+          ),
+          p(
+            'So the app does not send music as sound waves. Every note becomes '
+            'a train of short pulses, all notes are merged into one stream, '
+            'and the safety limits decide which pulses are sent.',
+          ),
+          p(
+            'Duty = BPS × on-time. High duty heats the power transistors. Keep '
+            'the on-time knob low when you raise BPS, and start every new song '
+            'at low power.',
+          ),
+          h('The limits'),
+          p(
+            'Max BPS: the average pulse rate. Pulses above it are dropped, '
+            'never delayed. Burst allowance: how many pulses can come early '
+            'in a burst. Minimum gap: no two pulses closer than this.',
+          ),
+          p(
+            'High notes and many voices need more BPS. When the limit is '
+            'reached, notes get thinned: they sound rougher, not louder. The '
+            'red bars on the player display show where pulses were dropped.',
+          ),
+          h('First runs'),
+          p(
+            'Start with the Bring-up profile, the interrupter\'s on-time knob '
+            'at its minimum and the phone volume at a normal level. Use the '
+            'test files in the Library with a scope on the interrupter before '
+            'running the coil.',
+          ),
+          h('Output polarity'),
+          p(
+            'The pulse must reach the interrupter going up first. Some '
+            'Bluetooth receivers flip the signal: check with a scope and pick '
+            'Inverted if yours does.',
+          ),
+          h('Bluetooth and phone settings'),
+          p(
+            'Turn off the equaliser, Dolby and other sound enhancement. Turn '
+            'off absolute volume if pulses are unreliable. Keep the phone '
+            'volume below your warning level: high volume can fire extra '
+            'bursts that the limits do not count.',
+          ),
+          p(
+            'Close other media apps and use Do Not Disturb. Do Not Disturb '
+            'silences notification sounds but not other apps\' media or '
+            'alarms; their audio still reaches the coil.',
+          ),
+          p(
+            'Bluetooth adds about 150–300 ms of delay (UNVERIFIED, depends on '
+            'the receiver). For live playing a wired USB-C audio adapter is '
+            'faster.',
+          ),
+          h('Song settings'),
+          p(
+            'Per channel: Mute, Solo, Lead (that channel always gets voice '
+            '1), Octave and Level. Fit song to the note range moves the whole '
+            'song so fewer notes have to be folded. Everything is remembered '
+            'for each file.',
+          ),
+        ],
+      ),
+    );
+  }
+}

@@ -6,10 +6,17 @@ import 'package:flutter/material.dart';
 import 'app/output/arm_controller.dart';
 import 'app/output/audio_output.dart';
 import 'app/output/volume_guard.dart';
+import 'app/dev/dev_options.dart';
 import 'app/player/player_controller.dart';
-import 'app/player/player_screen.dart';
 import 'app/storage/profile_store.dart';
+import 'app/storage/recent_files.dart';
 import 'app/storage/song_settings_store.dart';
+import 'app/ui/app_shell.dart';
+import 'app/ui/library/library_page.dart';
+import 'app/ui/more/more_page.dart';
+import 'app/ui/player/player_page.dart';
+import 'app/ui/profiles/profiles_page.dart';
+import 'app/ui/theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -17,7 +24,8 @@ Future<void> main() async {
   final dir = Directory(await settings.filesDir());
   final profiles = ProfileStore(dir);
   final songs = SongSettingsStore(dir);
-  await Future.wait([profiles.load(), songs.load()]);
+  final recent = RecentFiles(dir);
+  await Future.wait([profiles.load(), songs.load(), recent.load()]);
   runApp(
     TeslaMidiApp(
       output: PlatformAudioOutput(),
@@ -25,6 +33,7 @@ Future<void> main() async {
       settings: settings,
       profileStore: profiles,
       songStore: songs,
+      recent: recent,
     ),
   );
 }
@@ -35,6 +44,7 @@ class TeslaMidiApp extends StatefulWidget {
   final SettingsStore? settings;
   final ProfileStore? profileStore;
   final SongSettingsStore? songStore;
+  final RecentFiles? recent;
 
   const TeslaMidiApp({
     super.key,
@@ -43,6 +53,7 @@ class TeslaMidiApp extends StatefulWidget {
     this.settings,
     this.profileStore,
     this.songStore,
+    this.recent,
   });
 
   @override
@@ -59,7 +70,12 @@ class _TeslaMidiAppState extends State<TeslaMidiApp>
     settings: widget.settings,
     profileStore: widget.profileStore,
     songStore: widget.songStore,
+    recent: widget.recent,
   );
+  late final DevOptions dev = DevOptions(settings: widget.settings);
+  final ValueNotifier<int> _tab = ValueNotifier(0);
+  late final ProfileStore _profiles =
+      widget.profileStore ?? ProfileStore(Directory.systemTemp);
   late final VolumeGuard volume = VolumeGuard(
     widget.output,
     settings: widget.settings,
@@ -74,6 +90,7 @@ class _TeslaMidiAppState extends State<TeslaMidiApp>
     unawaited(arm.disarm('Nothing is output until you arm.'));
     _idle = Timer.periodic(const Duration(seconds: 15), (_) => arm.checkIdle());
     unawaited(volume.load().then((_) => volume.start()));
+    unawaited(dev.load());
     // Last profile, then the last song, then an "open with" file (wins).
     unawaited(() async {
       await player.loadSettings();
@@ -99,21 +116,68 @@ class _TeslaMidiAppState extends State<TeslaMidiApp>
     _idle.cancel();
     player.dispose();
     volume.dispose();
+    dev.dispose();
+    _tab.dispose();
     arm.dispose();
     super.dispose();
+  }
+
+  /// Stop on every screen: all output to zero at once, then disarm.
+  Future<void> _stopAll() async {
+    await player.stop();
+    await arm.disarm('Stopped.');
   }
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Tesla MIDI',
-      theme: ThemeData(colorSchemeSeed: Colors.indigo, useMaterial3: true),
-      darkTheme: ThemeData(
-        colorSchemeSeed: Colors.indigo,
-        brightness: Brightness.dark,
-        useMaterial3: true,
+      debugShowCheckedModeBanner: false,
+      theme: buildTheme(),
+      home: AppShell(
+        arm: arm,
+        tab: _tab,
+        onStop: _stopAll,
+        tabs: [
+          ShellTab(
+            'Player',
+            Icons.graphic_eq,
+            PlayerPage(player: player, volume: volume),
+          ),
+          ShellTab(
+            'Library',
+            Icons.library_music,
+            LibraryPage(
+              player: player,
+              recent: widget.recent,
+              onOpened: () => _tab.value = 0,
+            ),
+          ),
+          const ShellTab('Live', Icons.piano, _LivePlaceholder()),
+          ShellTab(
+            'Profiles',
+            Icons.tune,
+            ProfilesPage(
+              store: _profiles,
+              player: player,
+              files: widget.files,
+              dev: dev,
+            ),
+          ),
+          ShellTab(
+            'More',
+            Icons.more_horiz,
+            MorePage(player: player, volume: volume, dev: dev),
+          ),
+        ],
       ),
-      home: PlayerScreen(player: player, arm: arm, volume: volume),
     );
   }
+}
+
+class _LivePlaceholder extends StatelessWidget {
+  const _LivePlaceholder();
+  @override
+  Widget build(BuildContext context) =>
+      const Scaffold(body: Center(child: Text('Live mode')));
 }

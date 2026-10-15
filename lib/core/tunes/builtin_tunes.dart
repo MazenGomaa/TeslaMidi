@@ -37,6 +37,38 @@ final List<BuiltInTune> builtInTunes = List.unmodifiable([
   ),
 ]);
 
+/// Test files for the bench (Library → Test files). Times in beats at
+/// 120 bpm (1 beat = 0.5 s).
+final List<BuiltInTune> testTunes = List.unmodifiable([
+  BuiltInTune(
+    'test_single_pulse',
+    'Single pulse every second',
+    'A 1 ms A4 note each second for 30 s: one pulse each. Check one clean '
+        'burst per pulse on the scope.',
+    writeSmf([for (var i = 0; i < 30; i++) TuneNote(i * 2.0, 0.002, 69)]),
+  ),
+  BuiltInTune(
+    'test_tone_ladder',
+    'Tone ladder 392 to 1568 Hz',
+    'G4, D5, G5, C6, D6, G6 for 2 s each. Notes above the profile\'s range '
+        'are folded; with RP1 at minimum use the RP1-minimum profile.',
+    writeSmf([
+      for (final (i, n) in [67, 74, 79, 84, 86, 91].indexed)
+        TuneNote(i * 5.0, 4.0, n),
+    ]),
+  ),
+  BuiltInTune(
+    'test_sweep',
+    'Tone sweep C2 to C6',
+    'Every semitone for 0.25 s, up then down. Shows the note range and '
+        'folding.',
+    writeSmf([
+      for (var i = 0; i <= 96; i++)
+        TuneNote(i * 0.5, 0.45, i <= 48 ? 36 + i : 132 - i),
+    ]),
+  ),
+]);
+
 Uint8List _scale() {
   const up = [48, 50, 52, 53, 55, 57, 59, 60, 62, 64, 65, 67, 69, 71, 72];
   final seq = [...up, ...up.reversed.skip(1)];
