@@ -38,8 +38,11 @@ class FakeOutput implements AudioOutput {
     nativeArmed = armed;
   }
 
+  bool lastLowLatency = false;
+
   @override
-  Future<StartResult> start(int sampleRate) async {
+  Future<StartResult> start(int sampleRate, {bool lowLatency = false}) async {
+    lastLowLatency = lowLatency;
     if (!nativeArmed) return StartResult.notArmed;
     if (!focusAvailable) return StartResult.noFocus;
     running = true;

@@ -7,12 +7,15 @@ import 'app/output/arm_controller.dart';
 import 'app/output/audio_output.dart';
 import 'app/output/volume_guard.dart';
 import 'app/dev/dev_options.dart';
+import 'app/live/live_controller.dart';
+import 'app/live/midi_source.dart';
 import 'app/player/player_controller.dart';
 import 'app/storage/profile_store.dart';
 import 'app/storage/recent_files.dart';
 import 'app/storage/song_settings_store.dart';
 import 'app/ui/app_shell.dart';
 import 'app/ui/library/library_page.dart';
+import 'app/ui/live/live_page.dart';
 import 'app/ui/more/more_page.dart';
 import 'app/ui/player/player_page.dart';
 import 'app/ui/profiles/profiles_page.dart';
@@ -34,6 +37,7 @@ Future<void> main() async {
       profileStore: profiles,
       songStore: songs,
       recent: recent,
+      midi: PlatformMidiSource(),
     ),
   );
 }
@@ -45,6 +49,7 @@ class TeslaMidiApp extends StatefulWidget {
   final ProfileStore? profileStore;
   final SongSettingsStore? songStore;
   final RecentFiles? recent;
+  final MidiSource? midi;
 
   const TeslaMidiApp({
     super.key,
@@ -54,6 +59,7 @@ class TeslaMidiApp extends StatefulWidget {
     this.profileStore,
     this.songStore,
     this.recent,
+    this.midi,
   });
 
   @override
@@ -73,6 +79,12 @@ class _TeslaMidiAppState extends State<TeslaMidiApp>
     recent: widget.recent,
   );
   late final DevOptions dev = DevOptions(settings: widget.settings);
+  late final LiveController live = LiveController(
+    output: widget.output,
+    arm: arm,
+    player: player,
+    midi: widget.midi,
+  );
   final ValueNotifier<int> _tab = ValueNotifier(0);
   late final ProfileStore _profiles =
       widget.profileStore ?? ProfileStore(Directory.systemTemp);
@@ -91,6 +103,7 @@ class _TeslaMidiAppState extends State<TeslaMidiApp>
     _idle = Timer.periodic(const Duration(seconds: 15), (_) => arm.checkIdle());
     unawaited(volume.load().then((_) => volume.start()));
     unawaited(dev.load());
+    player.beforePlay = live.stop;
     // Last profile, then the last song, then an "open with" file (wins).
     unawaited(() async {
       await player.loadSettings();
@@ -101,11 +114,14 @@ class _TeslaMidiAppState extends State<TeslaMidiApp>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // Background playback needs the foreground service (M3). Until then, stop
-    // and disarm when the app is detached.
+    // With the screen off the foreground service keeps output running. When
+    // the app is closed (engine detached), stop and disarm.
     if (state == AppLifecycleState.detached) {
       unawaited(
-        player.stop(byUser: false).then((_) => arm.disarm('App closed.')),
+        live
+            .stop()
+            .then((_) => player.stop(byUser: false))
+            .then((_) => arm.disarm('App closed.')),
       );
     }
   }
@@ -114,6 +130,7 @@ class _TeslaMidiAppState extends State<TeslaMidiApp>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _idle.cancel();
+    live.dispose();
     player.dispose();
     volume.dispose();
     dev.dispose();
@@ -124,6 +141,7 @@ class _TeslaMidiAppState extends State<TeslaMidiApp>
 
   /// Stop on every screen: all output to zero at once, then disarm.
   Future<void> _stopAll() async {
+    await live.stop();
     await player.stop();
     await arm.disarm('Stopped.');
   }
@@ -153,7 +171,7 @@ class _TeslaMidiAppState extends State<TeslaMidiApp>
               onOpened: () => _tab.value = 0,
             ),
           ),
-          const ShellTab('Live', Icons.piano, _LivePlaceholder()),
+          ShellTab('Live', Icons.piano, LivePage(live: live, player: player)),
           ShellTab(
             'Profiles',
             Icons.tune,
@@ -173,11 +191,4 @@ class _TeslaMidiAppState extends State<TeslaMidiApp>
       ),
     );
   }
-}
-
-class _LivePlaceholder extends StatelessWidget {
-  const _LivePlaceholder();
-  @override
-  Widget build(BuildContext context) =>
-      const Scaffold(body: Center(child: Text('Live mode')));
 }

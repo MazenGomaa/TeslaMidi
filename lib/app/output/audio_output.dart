@@ -3,7 +3,13 @@ import 'dart:typed_data';
 import 'package:flutter/services.dart';
 
 /// Android events that must stop output (safety-engine.md §4).
-enum OutputEvent { focusLoss, noisy, deviceChange, fileOpened }
+enum OutputEvent {
+  focusLoss,
+  noisy,
+  deviceChange,
+  fileOpened,
+  notificationStop,
+}
 
 enum StartResult { ok, notArmed, noFocus }
 
@@ -12,7 +18,9 @@ enum StartResult { ok, notArmed, noFocus }
 abstract class AudioOutput {
   Future<int> nativeSampleRate();
   Future<void> setArmed(bool armed);
-  Future<StartResult> start(int sampleRate);
+
+  /// [lowLatency]: smallest buffer (live mode) instead of ≈ 0.25 s.
+  Future<StartResult> start(int sampleRate, {bool lowLatency = false});
 
   /// Writes interleaved stereo frames. Completes when written (the native
   /// buffer applies back-pressure). False if refused or cut off by a stop.
@@ -43,8 +51,11 @@ class PlatformAudioOutput implements AudioOutput {
   Future<void> setArmed(bool armed) => _method.invokeMethod('setArmed', armed);
 
   @override
-  Future<StartResult> start(int sampleRate) async {
-    final r = await _method.invokeMethod<String>('start', sampleRate);
+  Future<StartResult> start(int sampleRate, {bool lowLatency = false}) async {
+    final r = await _method.invokeMethod<String>('start', {
+      'rate': sampleRate,
+      'lowLatency': lowLatency,
+    });
     return switch (r) {
       'ok' => StartResult.ok,
       'noFocus' => StartResult.noFocus,

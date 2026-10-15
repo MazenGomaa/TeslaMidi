@@ -488,8 +488,13 @@ class PlayerController extends ChangeNotifier {
       (state == PlayerState.ready || state == PlayerState.paused) &&
       (_pass?.events.isNotEmpty ?? false);
 
+  /// Called before the player starts output (live mode stops first: only
+  /// one source outputs at a time).
+  Future<void> Function()? beforePlay;
+
   Future<void> play() async {
     if (!canPlay) return;
+    await beforePlay?.call();
     final pass = _pass!;
     final rate = _sampleRate!;
     final plan = RenderPlan.from(pass, safety, songStart: position);
@@ -611,6 +616,8 @@ class PlayerController extends ChangeNotifier {
       case OutputEvent.noisy:
         // Stop, and like every Stop, disarm (Q-S6).
         await _halt('Stopped: audio output disconnected.');
+      case OutputEvent.notificationStop:
+        await _halt('Stopped from the notification.');
       case OutputEvent.fileOpened:
         if (state != PlayerState.playing) await openIncoming();
     }

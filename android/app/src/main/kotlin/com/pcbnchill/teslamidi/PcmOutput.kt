@@ -39,8 +39,12 @@ class PcmOutput(private val context: Context) {
         armed = value
     }
 
-    /** Opens a stream at [sampleRate]. Returns false when not armed. */
-    fun start(sampleRate: Int): Boolean {
+    /**
+     * Opens a stream at [sampleRate]. Returns false when not armed.
+     * [lowLatency] (live mode): the smallest buffer the device allows and the
+     * low-latency path, instead of ≈ 0.25 s.
+     */
+    fun start(sampleRate: Int, lowLatency: Boolean = false): Boolean {
         synchronized(lock) {
             if (!armed) return false
             releaseLocked()
@@ -49,8 +53,9 @@ class PcmOutput(private val context: Context) {
                 AudioFormat.CHANNEL_OUT_STEREO,
                 AudioFormat.ENCODING_PCM_FLOAT,
             )
-            // About 0.25 s of buffer: enough against jitter, short for Stop.
-            val wanted = sampleRate / 4 * 2 * 4
+            // About 0.25 s of buffer for files (enough against jitter; Stop
+            // flushes it anyway); ≈ 20 ms for live playing.
+            val wanted = if (lowLatency) sampleRate / 50 * 2 * 4 else sampleRate / 4 * 2 * 4
             val t = AudioTrack.Builder()
                 .setAudioAttributes(
                     AudioAttributes.Builder()
@@ -66,10 +71,15 @@ class PcmOutput(private val context: Context) {
                         .build(),
                 )
                 .setTransferMode(AudioTrack.MODE_STREAM)
+                .setPerformanceMode(
+                    if (lowLatency) AudioTrack.PERFORMANCE_MODE_LOW_LATENCY
+                    else AudioTrack.PERFORMANCE_MODE_NONE,
+                )
                 .setBufferSizeInBytes(maxOf(minBytes, wanted))
                 .build()
             t.play()
             track = t
+            PlaybackService.start(context)
             return true
         }
     }
@@ -126,6 +136,7 @@ class PcmOutput(private val context: Context) {
             generation++
             releaseLocked()
         }
+        PlaybackService.stop(context)
     }
 
     private fun releaseLocked() {

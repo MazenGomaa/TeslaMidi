@@ -11,7 +11,9 @@ class MainActivity : FlutterActivity() {
     private lateinit var output: PcmOutput
     private lateinit var guard: OutputGuard
     private lateinit var files: FileOpener
+    private lateinit var midi: MidiInput
     private var events: EventChannel.EventSink? = null
+    private var midiEvents: EventChannel.EventSink? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         files = FileOpener(this)
@@ -25,6 +27,46 @@ class MainActivity : FlutterActivity() {
         output = PcmOutput(this)
         guard = OutputGuard(this, output) { name -> runOnUiThread { events?.success(name) } }
         guard.register()
+        // The notification's Stop: silence at once, then tell Dart (disarm).
+        PlaybackService.onStop = {
+            runOnUiThread {
+                output.stopNow()
+                guard.abandonFocus()
+                events?.success("notificationStop")
+            }
+        }
+
+        midi = MidiInput(
+            this,
+            onBytes = { bytes -> midiEvents?.success(bytes) },
+            onChange = { runOnUiThread { midiEvents?.success("changed") } },
+        )
+        midi.register()
+        EventChannel(messenger, "teslamidi/midi_events").setStreamHandler(
+            object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, sink: EventChannel.EventSink) {
+                    midiEvents = sink
+                }
+
+                override fun onCancel(arguments: Any?) {
+                    midiEvents = null
+                }
+            },
+        )
+        MethodChannel(messenger, "teslamidi/midi").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "available" -> result.success(midi.available)
+                "list" -> result.success(midi.list())
+                "scanning" -> result.success(midi.scanning)
+                "open" -> midi.open(call.arguments as String) { err -> result.success(err) }
+                "close" -> {
+                    midi.close()
+                    result.success(null)
+                }
+                "scan" -> result.success(midi.scan())
+                else -> result.notImplemented()
+            }
+        }
 
         EventChannel(messenger, "teslamidi/output_events").setStreamHandler(
             object : EventChannel.StreamHandler {
@@ -48,11 +90,13 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 }
                 "start" -> {
-                    val rate = call.arguments as Int
+                    askNotificationPermissionOnce()
+                    val rate = call.argument<Int>("rate")!!
+                    val low = call.argument<Boolean>("lowLatency") ?: false
                     when {
                         !output.armed -> result.success("notArmed")
                         !guard.requestFocus() -> result.success("noFocus")
-                        !output.start(rate) -> result.success("notArmed")
+                        !output.start(rate, low) -> result.success("notArmed")
                         else -> result.success("ok")
                     }
                 }
@@ -126,7 +170,38 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    /**
+     * Android 13+: the foreground service's Stop notification is only shown
+     * with this permission. Asked once, the first time output starts; output
+     * works either way.
+     */
+    private fun askNotificationPermissionOnce() {
+        if (android.os.Build.VERSION.SDK_INT < 33) return
+        val perm = android.Manifest.permission.POST_NOTIFICATIONS
+        if (checkSelfPermission(perm) == android.content.pm.PackageManager.PERMISSION_GRANTED) return
+        val prefs = getSharedPreferences("teslamidi", MODE_PRIVATE)
+        if (prefs.getBoolean("askedNotifications", false)) return
+        prefs.edit().putBoolean("askedNotifications", true).apply()
+        requestPermissions(arrayOf(perm), 4102)
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == MidiInput.PERMISSION_REQUEST && ::midi.isInitialized) {
+            midi.onPermissionResult(
+                grantResults.isNotEmpty() &&
+                    grantResults.all { it == android.content.pm.PackageManager.PERMISSION_GRANTED },
+            )
+        }
+    }
+
     override fun onDestroy() {
+        PlaybackService.onStop = null
+        if (::midi.isInitialized) midi.unregister()
         if (::output.isInitialized) output.setArmed(false)
         if (::guard.isInitialized) guard.unregister()
         super.onDestroy()
