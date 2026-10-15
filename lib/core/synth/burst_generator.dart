@@ -259,7 +259,12 @@ List<_Segment> _run(
     final eligible = ceiling == null
         ? held
         : held.where((i) => i.note > ceiling!).toList();
-    final chosen = _choose(eligible, settings.polyphony, settings.priority);
+    final chosen = _choose(
+      eligible,
+      settings.polyphony,
+      settings.priority,
+      settings.leadChannel,
+    );
     final first = chosen.isEmpty ? null : chosen.first;
     if (segments.isEmpty || segments.last.instance != first) {
       segments.add(_Segment(t, first));
@@ -286,9 +291,11 @@ List<_Segment> _run(
     final end = p < points.length ? points[p].time : t;
     for (final entry in voices.entries) {
       final inst = entry.key, v = entry.value;
-      final share = settings.velocity == VelocityMode.density
-          ? inst.velocity / 127
-          : 1.0;
+      final share =
+          (settings.velocity == VelocityMode.density
+              ? inst.velocity / 127
+              : 1.0) *
+          settings.levelOf(inst.channel);
       while (v.next < end) {
         if (v.density >= 1) {
           out?.add(Burst(v.next, inst.note, inst.channel, inst.velocity));
@@ -333,18 +340,19 @@ List<_Instance> _instances(MidiSong song, MusicSettings settings) {
   var id = 0;
   for (final n in song.notes) {
     if (!settings.audible(n.channel)) continue;
+    if (settings.levelOf(n.channel) <= 0) continue; // level 0 = silent
     if (n.end <= n.start) continue;
     final inst = _Instance(
       id++,
       n.channel,
-      n.note,
+      (n.note + 12 * settings.octaveOf(n.channel)).clamp(0, 127),
       n.velocity,
       n.start / settings.tempo,
       releaseTime(n) / settings.tempo,
     );
     // Re-striking the same pitch on the same channel ends the previous
     // instance (no doubled voice for one key).
-    final key = n.channel * 128 + n.note;
+    final key = n.channel * 128 + inst.note;
     final prev = lastByKey[key];
     if (prev != null && prev.release > inst.start) prev.release = inst.start;
     lastByKey[key] = inst;
@@ -354,8 +362,25 @@ List<_Instance> _instances(MidiSong song, MusicSettings settings) {
   return result;
 }
 
-List<_Instance> _choose(List<_Instance> held, int n, VoicePriority priority) {
+List<_Instance> _choose(
+  List<_Instance> held,
+  int n,
+  VoicePriority priority,
+  int? lead,
+) {
   if (held.length <= n) return held.toList();
+  if (lead != null) {
+    // The lead channel's highest note takes voice 1; the rest share the
+    // other voices by the normal priority.
+    _Instance? top;
+    for (final i in held) {
+      if (i.channel == lead && (top == null || i.note > top.note)) top = i;
+    }
+    if (top != null) {
+      final rest = held.where((i) => i != top).toList();
+      return [top, if (n > 1) ..._choose(rest, n - 1, priority, null)];
+    }
+  }
   int newestFirst(_Instance a, _Instance b) {
     final c = b.start.compareTo(a.start);
     return c != 0 ? c : b.id.compareTo(a.id);

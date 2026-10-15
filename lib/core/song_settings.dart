@@ -28,6 +28,12 @@ class SongSettings {
   /// notes made the rhythm worse (2026-10-15).
   final bool melodyFocus;
 
+  /// Per-channel controls (MusicSettings.leadChannel / channelOctave /
+  /// channelLevel). Level in percent, 0–100.
+  final int? lead;
+  final Map<int, int> octave;
+  final Map<int, int> level;
+
   /// 0.5–2.0.
   final double tempo;
   final Set<int> muted;
@@ -44,6 +50,9 @@ class SongSettings {
     this.autoOctave = true,
     this.keyChange = true,
     this.melodyFocus = false,
+    this.lead,
+    this.octave = const {},
+    this.level = const {},
     this.tempo = 1.0,
     this.muted = const {9},
     this.solo = const {},
@@ -58,6 +67,9 @@ class SongSettings {
     bool? autoOctave,
     bool? keyChange,
     bool? melodyFocus,
+    Object? lead = _keep,
+    Map<int, int>? octave,
+    Map<int, int>? level,
     double? tempo,
     Set<int>? muted,
     Set<int>? solo,
@@ -70,6 +82,9 @@ class SongSettings {
     autoOctave: autoOctave ?? this.autoOctave,
     keyChange: keyChange ?? this.keyChange,
     melodyFocus: melodyFocus ?? this.melodyFocus,
+    lead: identical(lead, _keep) ? this.lead : lead as int?,
+    octave: octave ?? this.octave,
+    level: level ?? this.level,
     tempo: tempo ?? this.tempo,
     muted: muted ?? this.muted,
     solo: solo ?? this.solo,
@@ -85,6 +100,9 @@ class SongSettings {
     mutedChannels: muted,
     soloChannels: solo,
     melodyFocus: melodyFocus,
+    leadChannel: lead,
+    channelOctave: octave,
+    channelLevel: {for (final e in level.entries) e.key: e.value / 100},
   );
 
   Map<String, Object?> toJson() => {
@@ -93,6 +111,11 @@ class SongSettings {
     'autoOctave': autoOctave,
     'keyChange': keyChange,
     'melodyFocus': melodyFocus,
+    if (lead != null) 'lead': lead,
+    if (octave.isNotEmpty)
+      'octave': {for (final e in octave.entries) '${e.key}': e.value},
+    if (level.isNotEmpty)
+      'level': {for (final e in level.entries) '${e.key}': e.value},
     'tempo': tempo,
     'muted': muted.toList()..sort(),
     'solo': solo.toList()..sort(),
@@ -106,6 +129,19 @@ class SongSettings {
     Set<int> channels(Object? v) => v is List
         ? v.whereType<int>().where((c) => c >= 0 && c < 16).toSet()
         : const {};
+    Map<int, int> perChannel(Object? v, int lo, int hi) {
+      if (v is! Map) return const {};
+      final out = <int, int>{};
+      for (final e in v.entries) {
+        final ch = int.tryParse('${e.key}');
+        final val = e.value;
+        if (ch == null || ch < 0 || ch > 15 || val is! int) continue;
+        out[ch] = val.clamp(lo, hi);
+      }
+      return out;
+    }
+
+    final leadValue = j['lead'];
     double? pos(Object? v) =>
         v is num && v.isFinite && v >= 0 ? v.toDouble() : null;
     final t = j['transpose'];
@@ -115,6 +151,15 @@ class SongSettings {
       autoOctave: j['autoOctave'] is bool ? j['autoOctave']! as bool : true,
       keyChange: j['keyChange'] is bool ? j['keyChange']! as bool : true,
       melodyFocus: j['melodyFocus'] is bool ? j['melodyFocus']! as bool : false,
+      lead: leadValue is int && leadValue >= 0 && leadValue < 16
+          ? leadValue
+          : null,
+      octave: perChannel(
+        j['octave'],
+        -MusicSettings.maxChannelOctave,
+        MusicSettings.maxChannelOctave,
+      ),
+      level: perChannel(j['level'], 0, 100),
       transpose: t is int
           ? t.clamp(-MusicSettings.maxTranspose, MusicSettings.maxTranspose)
           : 0,
@@ -149,3 +194,5 @@ String songKey(Uint8List bytes) {
   return hi.toRadixString(16).padLeft(8, '0') +
       lo.toRadixString(16).padLeft(8, '0');
 }
+
+const Object _keep = Object();

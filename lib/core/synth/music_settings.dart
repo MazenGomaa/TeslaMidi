@@ -67,6 +67,21 @@ class MusicSettings {
   /// in the core; songs turn it on (SongSettings.melodyFocus).
   final bool melodyFocus;
 
+  /// Per-channel controls (2026-10-15, like MIDI Clef's channel list).
+  /// The lead channel's highest note always gets voice 1 while it plays.
+  final int? leadChannel;
+
+  /// Octave shift per channel (0-based channel → −3…+3), before the range
+  /// fit and folding.
+  final Map<int, int> channelOctave;
+
+  /// Level per channel, 0–1: the share of that channel's pulses that are
+  /// sent (a coil pulse has one size, so level can only be density).
+  /// Thinned before the safety engine; deterministic.
+  final Map<int, double> channelLevel;
+
+  static const int maxChannelOctave = 3;
+
   const MusicSettings({
     this.polyphony = 1,
     this.priority = VoicePriority.highest,
@@ -80,6 +95,9 @@ class MusicSettings {
     this.tempo = 1.0,
     this.velocity = VelocityMode.ignore,
     this.melodyFocus = false,
+    this.leadChannel,
+    this.channelOctave = const {},
+    this.channelLevel = const {},
   }) : assert(tempo >= minTempo && tempo <= maxTempo),
        assert(polyphony >= minPolyphony && polyphony <= maxPolyphony),
        assert(transpose >= -maxTranspose && transpose <= maxTranspose),
@@ -98,6 +116,9 @@ class MusicSettings {
     double? tempo,
     VelocityMode? velocity,
     bool? melodyFocus,
+    Object? leadChannel = _keep,
+    Map<int, int>? channelOctave,
+    Map<int, double>? channelLevel,
   }) => MusicSettings(
     polyphony: polyphony ?? this.polyphony,
     priority: priority ?? this.priority,
@@ -111,10 +132,23 @@ class MusicSettings {
     tempo: tempo ?? this.tempo,
     velocity: velocity ?? this.velocity,
     melodyFocus: melodyFocus ?? this.melodyFocus,
+    leadChannel: identical(leadChannel, _keep)
+        ? this.leadChannel
+        : leadChannel as int?,
+    channelOctave: channelOctave ?? this.channelOctave,
+    channelLevel: channelLevel ?? this.channelLevel,
   );
+
+  int octaveOf(int channel) =>
+      (channelOctave[channel] ?? 0).clamp(-maxChannelOctave, maxChannelOctave);
+
+  double levelOf(int channel) =>
+      (channelLevel[channel] ?? 1.0).clamp(0.0, 1.0).toDouble();
 
   /// Whether [channel] (0-based) plays: solo wins over mute.
   bool audible(int channel) => soloChannels.isEmpty
       ? !mutedChannels.contains(channel)
       : soloChannels.contains(channel);
 }
+
+const Object _keep = Object();
