@@ -97,4 +97,38 @@ void main() {
     final song = parseMidi(writeSmf(const []));
     expect(bestOctaveShift(song, kb.music), 0);
   });
+
+  group('key change (2026-10-15)', () {
+    // A melody spanning 30 semitones (G3..C#6): no octave shift fits it into
+    // KB0032's MIDI 36–67, a shift of 18 or 19 semitones does.
+    MidiSong wide() => parseMidi(
+      writeSmf([
+        for (var n = 55; n <= 85; n++) TuneNote((n - 55) * 0.3, 0.25, n),
+      ]),
+    );
+    bool inRange(int n) {
+      final f = noteFrequency(n);
+      return f >= kb.music.minFrequency && f <= kb.music.maxFrequency;
+    }
+
+    test('off: whole octaves only, some notes still outside', () {
+      final s = bestShift(wide(), kb.music);
+      expect(s % 12, 0);
+      expect([for (var n = 55; n <= 85; n++) n + s].every(inRange), isFalse);
+    });
+
+    test('on: a semitone shift brings every note inside', () {
+      final s = bestShift(wide(), kb.music, keyChange: true);
+      expect(s % 12, isNot(0));
+      expect([for (var n = 55; n <= 85; n++) n + s].every(inRange), isTrue);
+      expect(s, -18); // ties go to the smaller shift
+    });
+
+    test('keeps the key when an octave shift fits as well', () {
+      final song = parseMidi(
+        writeSmf([for (var i = 0; i < 8; i++) TuneNote(i * 0.5, 0.45, 72 + i)]),
+      );
+      expect(bestShift(song, kb.music, keyChange: true), -12);
+    });
+  });
 }

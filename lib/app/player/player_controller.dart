@@ -139,10 +139,12 @@ class PlayerController extends ChangeNotifier {
   static (EventPass, int) _passFor(
     MidiSong song,
     Profile base,
-    bool auto,
+    SongSettings fit,
     int rate,
   ) {
-    final shift = auto ? bestOctaveShift(song, base.music) : 0;
+    final shift = fit.autoOctave
+        ? bestShift(song, base.music, keyChange: fit.keyChange)
+        : 0;
     return (EventPass.run(song, _withShift(base, shift), rate), shift);
   }
 
@@ -216,10 +218,10 @@ class PlayerController extends ChangeNotifier {
         profileId = entry.id;
       }
       final base = _baseProfile;
-      final auto = songSettings.autoOctave;
+      final fit = songSettings;
       final result = await _compute(() {
         final song = parseMidi(bytes);
-        final (pass, shift) = _passFor(song, base, auto, rate);
+        final (pass, shift) = _passFor(song, base, fit, rate);
         return (song, pass, shift);
       });
       _song = result.$1;
@@ -302,10 +304,8 @@ class PlayerController extends ChangeNotifier {
     }
     final rate = _sampleRate!;
     final base = _baseProfile;
-    final auto = songSettings.autoOctave;
-    final (pass, shift) = await _compute(
-      () => _passFor(song, base, auto, rate),
-    );
+    final fit = songSettings;
+    final (pass, shift) = await _compute(() => _passFor(song, base, fit, rate));
     autoShift = shift;
     final p = effectiveProfile;
     if (state == PlayerState.playing) {

@@ -250,11 +250,7 @@ class _SongCard extends StatelessWidget {
               title: const Text('Fit song to the note range'),
               subtitle: Text(
                 player.songSettings.autoOctave
-                    ? (player.autoShift == 0
-                          ? 'Already fits: no shift.'
-                          : 'Shifted ${player.autoShift > 0 ? 'up' : 'down'} '
-                                '${player.autoShift.abs() ~/ 12} octave'
-                                '${player.autoShift.abs() == 12 ? '' : 's'}.')
+                    ? _shiftText(player.autoShift)
                     : 'Off: notes outside the range are folded one by one.',
               ),
               value: player.songSettings.autoOctave,
@@ -262,6 +258,21 @@ class _SongCard extends StatelessWidget {
                   ? null
                   : (v) => player.setSongSettings(
                       player.songSettings.copyWith(autoOctave: v),
+                    ),
+            ),
+            SwitchListTile(
+              key: const Key('keyChange'),
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Change key if it fits better'),
+              subtitle: const Text(
+                'Moves the whole song by semitones, so fewer notes jump an '
+                'octave. Off: whole octaves only (the key stays).',
+              ),
+              value: player.songSettings.keyChange,
+              onChanged: busy || !player.songSettings.autoOctave
+                  ? null
+                  : (v) => player.setSongSettings(
+                      player.songSettings.copyWith(keyChange: v),
                     ),
             ),
             const SizedBox(height: 8),
@@ -404,6 +415,17 @@ class _StopBar extends StatelessWidget {
       ),
     );
   }
+}
+
+String _shiftText(int shift) {
+  if (shift == 0) return 'Already fits: no shift.';
+  final dir = shift > 0 ? 'up' : 'down';
+  final n = shift.abs();
+  if (n % 12 == 0) {
+    final o = n ~/ 12;
+    return 'Shifted $dir $o octave${o == 1 ? '' : 's'}.';
+  }
+  return 'Shifted $dir $n semitones (new key).';
 }
 
 String _time(double seconds) {

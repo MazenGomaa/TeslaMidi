@@ -18,6 +18,11 @@ class SongSettings {
   /// `range_fit.dart`). Added to [transpose].
   final bool autoOctave;
 
+  /// With [autoOctave]: the fit may also change the key (any semitone
+  /// shift) when that keeps clearly more of the song in range (default on,
+  /// 2026-10-15).
+  final bool keyChange;
+
   /// 0.5–2.0.
   final double tempo;
   final Set<int> muted;
@@ -32,6 +37,7 @@ class SongSettings {
     this.profileId,
     this.transpose = 0,
     this.autoOctave = true,
+    this.keyChange = true,
     this.tempo = 1.0,
     this.muted = const {9},
     this.solo = const {},
@@ -44,6 +50,7 @@ class SongSettings {
     String? profileId,
     int? transpose,
     bool? autoOctave,
+    bool? keyChange,
     double? tempo,
     Set<int>? muted,
     Set<int>? solo,
@@ -54,6 +61,7 @@ class SongSettings {
     profileId: profileId ?? this.profileId,
     transpose: transpose ?? this.transpose,
     autoOctave: autoOctave ?? this.autoOctave,
+    keyChange: keyChange ?? this.keyChange,
     tempo: tempo ?? this.tempo,
     muted: muted ?? this.muted,
     solo: solo ?? this.solo,
@@ -74,6 +82,7 @@ class SongSettings {
     if (profileId != null) 'profile': profileId,
     'transpose': transpose,
     'autoOctave': autoOctave,
+    'keyChange': keyChange,
     'tempo': tempo,
     'muted': muted.toList()..sort(),
     'solo': solo.toList()..sort(),
@@ -94,6 +103,7 @@ class SongSettings {
     return SongSettings(
       profileId: j['profile'] is String ? j['profile']! as String : null,
       autoOctave: j['autoOctave'] is bool ? j['autoOctave']! as bool : true,
+      keyChange: j['keyChange'] is bool ? j['keyChange']! as bool : true,
       transpose: t is int
           ? t.clamp(-MusicSettings.maxTranspose, MusicSettings.maxTranspose)
           : 0,

@@ -58,6 +58,12 @@ void main() {
     expect(bad.repeat, RepeatMode.off);
     expect(bad.loopA, isNull);
     expect(SongSettings.fromJson({}).muted, {9}); // default: drums muted
+    expect(SongSettings.fromJson({}).keyChange, isTrue);
+    expect(
+      SongSettings.fromJson(const SongSettings(keyChange: false).toJson())
+          .keyChange,
+      isFalse,
+    );
   });
 
   group('store', () {
