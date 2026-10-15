@@ -265,6 +265,23 @@ class _SongCard extends StatelessWidget {
                     ),
             ),
             SwitchListTile(
+              key: const Key('melodyFocus'),
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Melody only'),
+              subtitle: Text(
+                p.music.polyphony == 1
+                    ? 'Skips short low notes that fill rests between melody '
+                          'notes, so the rests stay rests.'
+                    : 'For 1-voice profiles only.',
+              ),
+              value: player.songSettings.melodyFocus,
+              onChanged: busy || p.music.polyphony != 1
+                  ? null
+                  : (v) => player.setSongSettings(
+                      player.songSettings.copyWith(melodyFocus: v),
+                    ),
+            ),
+            SwitchListTile(
               key: const Key('keyChange'),
               contentPadding: EdgeInsets.zero,
               title: const Text('Change key if it fits better'),

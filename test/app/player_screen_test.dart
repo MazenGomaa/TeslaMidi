@@ -14,7 +14,7 @@ void main() {
   testWidgets('player: disarmed at start, Stop always visible, '
       'arm → open → play updates the meter and counters', (tester) async {
     // Phone-sized window (the default 800×600 test view hides the meter).
-    tester.view.physicalSize = const Size(1080, 3000);
+    tester.view.physicalSize = const Size(1080, 3600);
     tester.view.devicePixelRatio = 2.5;
     addTearDown(tester.view.reset);
     final out = FakeOutput();
@@ -80,7 +80,7 @@ void main() {
   });
 
   testWidgets('volume warning shows at or above the level', (tester) async {
-    tester.view.physicalSize = const Size(1080, 3000);
+    tester.view.physicalSize = const Size(1080, 3600);
     tester.view.devicePixelRatio = 2.5;
     addTearDown(tester.view.reset);
     final out = FakeOutput()

@@ -62,6 +62,11 @@ class MusicSettings {
 
   final VelocityMode velocity;
 
+  /// One voice only: skip a lower note that just fills a short rest between
+  /// two melody notes (`burst_generator.dart`, melodyGapMax). Off by default
+  /// in the core; songs turn it on (SongSettings.melodyFocus).
+  final bool melodyFocus;
+
   const MusicSettings({
     this.polyphony = 1,
     this.priority = VoicePriority.highest,
@@ -74,6 +79,7 @@ class MusicSettings {
     this.soloChannels = const {},
     this.tempo = 1.0,
     this.velocity = VelocityMode.ignore,
+    this.melodyFocus = false,
   }) : assert(tempo >= minTempo && tempo <= maxTempo),
        assert(polyphony >= minPolyphony && polyphony <= maxPolyphony),
        assert(transpose >= -maxTranspose && transpose <= maxTranspose),
@@ -91,6 +97,7 @@ class MusicSettings {
     Set<int>? soloChannels,
     double? tempo,
     VelocityMode? velocity,
+    bool? melodyFocus,
   }) => MusicSettings(
     polyphony: polyphony ?? this.polyphony,
     priority: priority ?? this.priority,
@@ -103,6 +110,7 @@ class MusicSettings {
     soloChannels: soloChannels ?? this.soloChannels,
     tempo: tempo ?? this.tempo,
     velocity: velocity ?? this.velocity,
+    melodyFocus: melodyFocus ?? this.melodyFocus,
   );
 
   /// Whether [channel] (0-based) plays: solo wins over mute.

@@ -59,6 +59,11 @@ void main() {
     expect(bad.loopA, isNull);
     expect(SongSettings.fromJson({}).muted, {9}); // default: drums muted
     expect(SongSettings.fromJson({}).keyChange, isTrue);
+    expect(SongSettings.fromJson({}).melodyFocus, isTrue);
+    expect(
+      const SongSettings().applyTo(builtInProfiles.first).melodyFocus,
+      isTrue,
+    );
     expect(
       SongSettings.fromJson(const SongSettings(keyChange: false).toJson())
           .keyChange,

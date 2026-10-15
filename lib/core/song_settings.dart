@@ -23,6 +23,10 @@ class SongSettings {
   /// 2026-10-15).
   final bool keyChange;
 
+  /// One voice: skip short low fill-ins between melody notes (default on,
+  /// 2026-10-15; MusicSettings.melodyFocus).
+  final bool melodyFocus;
+
   /// 0.5–2.0.
   final double tempo;
   final Set<int> muted;
@@ -38,6 +42,7 @@ class SongSettings {
     this.transpose = 0,
     this.autoOctave = true,
     this.keyChange = true,
+    this.melodyFocus = true,
     this.tempo = 1.0,
     this.muted = const {9},
     this.solo = const {},
@@ -51,6 +56,7 @@ class SongSettings {
     int? transpose,
     bool? autoOctave,
     bool? keyChange,
+    bool? melodyFocus,
     double? tempo,
     Set<int>? muted,
     Set<int>? solo,
@@ -62,6 +68,7 @@ class SongSettings {
     transpose: transpose ?? this.transpose,
     autoOctave: autoOctave ?? this.autoOctave,
     keyChange: keyChange ?? this.keyChange,
+    melodyFocus: melodyFocus ?? this.melodyFocus,
     tempo: tempo ?? this.tempo,
     muted: muted ?? this.muted,
     solo: solo ?? this.solo,
@@ -76,6 +83,7 @@ class SongSettings {
     tempo: tempo,
     mutedChannels: muted,
     soloChannels: solo,
+    melodyFocus: melodyFocus,
   );
 
   Map<String, Object?> toJson() => {
@@ -83,6 +91,7 @@ class SongSettings {
     'transpose': transpose,
     'autoOctave': autoOctave,
     'keyChange': keyChange,
+    'melodyFocus': melodyFocus,
     'tempo': tempo,
     'muted': muted.toList()..sort(),
     'solo': solo.toList()..sort(),
@@ -104,6 +113,7 @@ class SongSettings {
       profileId: j['profile'] is String ? j['profile']! as String : null,
       autoOctave: j['autoOctave'] is bool ? j['autoOctave']! as bool : true,
       keyChange: j['keyChange'] is bool ? j['keyChange']! as bool : true,
+      melodyFocus: j['melodyFocus'] is bool ? j['melodyFocus']! as bool : true,
       transpose: t is int
           ? t.clamp(-MusicSettings.maxTranspose, MusicSettings.maxTranspose)
           : 0,

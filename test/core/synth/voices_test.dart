@@ -349,6 +349,78 @@ void main() {
     });
   });
 
+  group('melody focus (one voice)', () {
+    // Melody E4 F4 D4 G4 on the beat (0.25 s each, 0.125 s sounding), an
+    // accompaniment A3 in every rest, and a bass D2 held throughout: like
+    // Soviet March at 12 s.
+    MidiSong pattern() => song((t) {
+      t.noteOn(0, 0, 38, 100); // D2 held
+      const melody = [64, 65, 62, 67];
+      for (final n in melody) {
+        t
+          ..noteOn(0, 0, n, 100)
+          ..noteOff(120, 0, n) // 0.125 s
+          ..noteOn(0, 0, 57, 100) // A3 fill-in
+          ..noteOff(120, 0, 57);
+      }
+      t.noteOff(0, 0, 38);
+    });
+    List<int> line(List<Burst> b) => [
+      for (var i = 0; i < b.length; i++)
+        if (i == 0 || b[i].note != b[i - 1].note) b[i].note,
+    ];
+
+    test('off: fill-ins between melody notes take the voice', () {
+      expect(line(generateBursts(pattern(), wide)), contains(57));
+    });
+
+    test('on: only the melody plays; the rests are silent', () {
+      final b = generateBursts(pattern(), wide.copyWith(melodyFocus: true));
+      // The last A3 has no melody note after it, so it is not a fill-in.
+      expect(line(b), [64, 65, 62, 67, 57]);
+      // Nothing sounds inside the first rest (0.125–0.25 s).
+      expect(b.where((e) => e.time > 0.126 && e.time < 0.249), isEmpty);
+    });
+
+    test('a step down of less than 5 semitones is melody, not a fill-in', () {
+      final s = song(
+        (t) => t
+          ..noteOn(0, 0, 38, 100)
+          ..noteOn(0, 0, 67, 100)
+          ..noteOff(120, 0, 67)
+          ..noteOn(0, 0, 64, 100) // E4: 3 below G4
+          ..noteOff(120, 0, 64)
+          ..noteOn(0, 0, 67, 100)
+          ..noteOff(120, 0, 67)
+          ..noteOff(0, 0, 38),
+      );
+      final b = generateBursts(s, wide.copyWith(melodyFocus: true));
+      expect(line(b), [67, 64, 67]);
+    });
+
+    test('a low note after a long rest still plays', () {
+      final s = song(
+        (t) => t
+          ..noteOn(0, 0, 67, 100)
+          ..noteOff(120, 0, 67)
+          ..noteOn(0, 0, 45, 100) // 0.5 s of A2 between melody notes
+          ..noteOff(480, 0, 45)
+          ..noteOn(0, 0, 67, 100)
+          ..noteOff(120, 0, 67),
+      );
+      final b = generateBursts(s, wide.copyWith(melodyFocus: true));
+      expect(line(b), [67, 45, 67]);
+    });
+
+    test('no effect with two voices', () {
+      final two = wide.copyWith(polyphony: 2);
+      expect(
+        times(generateBursts(pattern(), two.copyWith(melodyFocus: true))),
+        times(generateBursts(pattern(), two)),
+      );
+    });
+  });
+
   group('merger', () {
     test('bursts in the same sample merge to one event, earliest kept', () {
       final bursts = [
