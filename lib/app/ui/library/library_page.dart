@@ -114,8 +114,8 @@ class LibraryPage extends StatelessWidget {
                 ],
               ),
               Text(
-                'Tap: the coil version (melody + bass, 65–392 Hz). '
-                'Original: the score as written, every voice.',
+                'Coil: melody + bass, 65–392 Hz, made for the coil. '
+                'OG: the original score, every voice.',
                 style: textTheme.bodySmall,
               ),
               for (final c in classics) _classic(c),
@@ -146,9 +146,10 @@ class LibraryPage extends StatelessWidget {
     );
   });
 
-  // The Original button sits beside the tile, not in its `trailing`: a
-  // ListTile merges its children's semantics, and a button inside that
-  // merge changing state trips a framework assertion.
+  // Two explicit buttons (user 2026-10-18): Coil and OG (the original).
+  // They sit beside the tile, not in its `trailing`: a ListTile merges its
+  // children's semantics, and buttons inside that merge changing state trip
+  // a framework assertion.
   Widget _classic(Classic c) => Row(
     children: [
       Expanded(
@@ -162,20 +163,56 @@ class LibraryPage extends StatelessWidget {
             '${c.coilVoices == 1 ? ' · 1 voice' : ''}'
             '${c.needsCredit ? ' · ${c.license}' : ''}',
           ),
-          enabled: !_blocked,
-          onTap: () => _openAsset(c.coilAsset, '${c.title} (coil).mid'),
         ),
       ),
-      if (c.hasOriginal)
-        TextButton(
-          key: Key('original_${c.id}'),
-          onPressed: _blocked
-              ? null
-              : () => _openAsset(c.originalAsset, '${c.title} (original).mid'),
-          child: const Text('Original'),
-        ),
+      const SizedBox(width: 6),
+      _versionButton(
+        Key('coil_${c.id}'),
+        'Coil',
+        () => _openAsset(c.coilAsset, '${c.title} (coil).mid'),
+        filled: true,
+      ),
+      const SizedBox(width: 6),
+      c.hasOriginal
+          ? _versionButton(
+              Key('original_${c.id}'),
+              'OG',
+              () => _openAsset(c.originalAsset, '${c.title} (original).mid'),
+            )
+          : const SizedBox(width: 52),
     ],
   );
+
+  Widget _versionButton(
+    Key key,
+    String label,
+    VoidCallback onTap, {
+    bool filled = false,
+  }) {
+    final style = (filled ? FilledButton.styleFrom : OutlinedButton.styleFrom)(
+      minimumSize: const Size(52, 38),
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      visualDensity: VisualDensity.compact,
+      // Coil is the main choice: light like the other primary buttons.
+      backgroundColor: filled ? Tokens.legend : null,
+      foregroundColor: filled ? Tokens.panel : null,
+    );
+    final child = Text(label);
+    final onPressed = _blocked ? null : onTap;
+    return filled
+        ? FilledButton(
+            key: key,
+            style: style,
+            onPressed: onPressed,
+            child: child,
+          )
+        : OutlinedButton(
+            key: key,
+            style: style,
+            onPressed: onPressed,
+            child: child,
+          );
+  }
 
   Widget _tune(BuiltInTune t) => ListTile(
     key: Key('tune_${t.id}'),

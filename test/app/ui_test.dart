@@ -193,7 +193,7 @@ void main() {
             matching: find.byType(Scrollable),
           )
           .first;
-      final elise = find.byKey(const Key('classic_fur_elise'));
+      final elise = find.byKey(const Key('coil_fur_elise'));
       await tester.scrollUntilVisible(elise, 200, scrollable: list);
       await tester.tap(elise);
       await settle(tester);
