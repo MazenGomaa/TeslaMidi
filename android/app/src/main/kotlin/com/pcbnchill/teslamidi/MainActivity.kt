@@ -144,6 +144,9 @@ class MainActivity : FlutterActivity() {
                 "pick" -> files.pick { result.success(it) }
                 "takeIncoming" -> files.takeIncoming { result.success(it) }
                 "pickJson" -> files.pickJson { result.success(it) }
+                "pickFolder" -> files.pickFolder { result.success(it) }
+                "listFolder" -> files.listFolder(call.arguments as String) { result.success(it) }
+                "readUri" -> files.readUri(call.arguments as String) { result.success(it) }
                 "save" -> {
                     val name = call.argument<String>("name")!!
                     val mime = call.argument<String>("mime")!!

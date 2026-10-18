@@ -270,6 +270,13 @@ String formatTime(double seconds) {
   return '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
 }
 
+/// ±10 s buttons: compact, so six controls fit 360 dp.
+final ButtonStyle _compact = TextButton.styleFrom(
+  minimumSize: const Size(44, 40),
+  padding: const EdgeInsets.symmetric(horizontal: 6),
+  visualDensity: VisualDensity.compact,
+);
+
 class _Transport extends StatelessWidget {
   final PlayerController player;
   const _Transport({required this.player});
@@ -282,22 +289,37 @@ class _Transport extends StatelessWidget {
     final repeat = p.songSettings.repeat;
     final abReady =
         p.songSettings.loopA != null && p.songSettings.loopB != null;
-    final nextRepeat = switch (repeat) {
-      RepeatMode.off => RepeatMode.song,
-      RepeatMode.song => abReady ? RepeatMode.ab : RepeatMode.off,
-      RepeatMode.ab => RepeatMode.off,
-    };
+    // Off → Song → All (next songs of the list) → A–B → Off.
+    final all = p.repeatAll;
+    Future<void> cycleRepeat() async {
+      if (all) {
+        await p.setRepeatAll(false);
+        if (abReady) await p.setRepeat(RepeatMode.ab);
+        return;
+      }
+      switch (repeat) {
+        case RepeatMode.off:
+          await p.setRepeat(RepeatMode.song);
+        case RepeatMode.song:
+          await p.setRepeatAll(true);
+        case RepeatMode.ab:
+          await p.setRepeat(RepeatMode.off);
+      }
+    }
+
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
       children: [
         IconButton(
-          key: const Key('rewind'),
-          tooltip: 'Back to the start',
-          onPressed: hasSong ? p.rewind : null,
+          key: const Key('previous'),
+          visualDensity: VisualDensity.compact,
+          tooltip: 'Back to the start, or the previous song',
+          onPressed: hasSong ? p.previous : null,
           icon: const Icon(Icons.skip_previous),
         ),
         TextButton(
           key: const Key('back10'),
+          style: _compact,
           onPressed: hasSong ? () => p.skip(-10) : null,
           child: const Text('−10'),
         ),
@@ -324,22 +346,40 @@ class _Transport extends StatelessWidget {
         ),
         TextButton(
           key: const Key('fwd10'),
+          style: _compact,
           onPressed: hasSong ? () => p.skip(10) : null,
           child: const Text('+10'),
         ),
         IconButton(
+          key: const Key('next'),
+          visualDensity: VisualDensity.compact,
+          tooltip: p.playlist == null
+              ? 'Next song'
+              : 'Next song (${p.playlist!.label})',
+          onPressed: hasSong && p.hasPlaylist ? p.next : null,
+          icon: const Icon(Icons.skip_next),
+        ),
+        IconButton(
           key: const Key('repeat'),
-          tooltip: switch (repeat) {
-            RepeatMode.off => 'Repeat: off',
-            RepeatMode.song => 'Repeat: song',
-            RepeatMode.ab => 'Repeat: A–B loop',
-          },
-          onPressed: hasSong ? () => p.setRepeat(nextRepeat) : null,
-          icon: Icon(switch (repeat) {
-            RepeatMode.off => Icons.repeat,
-            RepeatMode.song => Icons.repeat_on,
-            RepeatMode.ab => Icons.repeat_one_on,
-          }),
+          visualDensity: VisualDensity.compact,
+          tooltip: all
+              ? 'Repeat: all (next song)'
+              : switch (repeat) {
+                  RepeatMode.off => 'Repeat: off',
+                  RepeatMode.song => 'Repeat: song',
+                  RepeatMode.ab => 'Repeat: A–B loop',
+                },
+          onPressed: hasSong ? cycleRepeat : null,
+          icon: Icon(
+            all
+                ? Icons.playlist_play
+                : switch (repeat) {
+                    RepeatMode.off => Icons.repeat,
+                    RepeatMode.song => Icons.repeat_one_on,
+                    RepeatMode.ab => Icons.repeat_on,
+                  },
+            color: all || repeat != RepeatMode.off ? Tokens.traceCyan : null,
+          ),
         ),
       ],
     );

@@ -26,6 +26,22 @@ import '../storage/song_settings_store.dart';
 
 enum PlayerState { empty, loading, ready, playing, paused }
 
+/// One song of a [Playlist]: its name and how to read it.
+class PlaylistEntry {
+  final String name;
+  final Future<Uint8List?> Function() read;
+  const PlaylistEntry(this.name, this.read);
+}
+
+/// The list a song was opened from (a folder, Classics, built-in tunes, a
+/// Recent snapshot): ⏮ / ⏭ and Repeat All move through it, wrapping round
+/// (user 2026-10-18).
+class Playlist {
+  final String label;
+  final List<PlaylistEntry> entries;
+  const Playlist(this.label, this.entries);
+}
+
 /// File player: event pass on load, a RenderPlan per play/resume, PCM chunks
 /// fed to the output a little ahead of the play head.
 class PlayerController extends ChangeNotifier {
@@ -76,6 +92,7 @@ class PlayerController extends ChangeNotifier {
   OutputPolarity polarity = OutputPolarity.normal;
 
   Future<void> loadSettings() async {
+    repeatAll = await settings?.getString(repeatAllKey) == 'true';
     final saved = await settings?.getString(polarityKey);
     polarity = saved == OutputPolarity.inverted.name
         ? OutputPolarity.inverted
@@ -333,6 +350,8 @@ class PlayerController extends ChangeNotifier {
 
   Future<void> load(String name, Uint8List bytes) async {
     await stop(byUser: false);
+    // A file opened on its own has no list; [openFrom] sets it back.
+    playlist = null;
     state = PlayerState.loading;
     songName = name;
     message = null;
@@ -498,8 +517,93 @@ class PlayerController extends ChangeNotifier {
   Future<void> rewind() => seek(0);
 
   /// Repeat: off → song → A–B (A–B only when both points are set).
-  Future<void> setRepeat(RepeatMode m) =>
-      setSongSettings(songSettings.copyWith(repeat: m));
+  Future<void> setRepeat(RepeatMode m) async {
+    if (repeatAll) await setRepeatAll(false);
+    await setSongSettings(songSettings.copyWith(repeat: m));
+  }
+
+  // ---- playlist: ⏮ / ⏭, Repeat All (user 2026-10-18) ----
+
+  static const String repeatAllKey = 'repeatAll';
+
+  /// Repeat All: at the end of a song, the next song of [playlist] plays.
+  /// A player setting (not per song), saved on the device.
+  bool repeatAll = false;
+
+  Future<void> setRepeatAll(bool on) async {
+    repeatAll = on;
+    if (on && songSettings.repeat != RepeatMode.off) {
+      await setSongSettings(songSettings.copyWith(repeat: RepeatMode.off));
+    }
+    notifyListeners();
+    await settings?.setString(repeatAllKey, '$on');
+  }
+
+  /// The list the current song was opened from; null: a single file (⏭
+  /// then goes through a snapshot of Recent).
+  Playlist? playlist;
+  int playlistIndex = 0;
+
+  /// Opens entry [index] of [list] and makes it the current playlist.
+  Future<void> openFrom(Playlist list, int index) async {
+    playlist = list;
+    playlistIndex = index;
+    await _openEntry(autoplay: false);
+  }
+
+  bool get hasPlaylist =>
+      (playlist?.entries.length ?? recent?.items.length ?? 0) > 1;
+
+  /// ⏭: the next song of the playlist (wraps); keeps playing if it was.
+  Future<void> next() => _step(1, autoplay: state == PlayerState.playing);
+
+  /// ⏮: back to the start if more than 3 s in, else the previous song.
+  Future<void> previous() async {
+    if (position > 3) {
+      await seek(0);
+      return;
+    }
+    await _step(-1, autoplay: state == PlayerState.playing);
+  }
+
+  Future<void> _step(int delta, {required bool autoplay}) async {
+    if (playlist == null) {
+      // A single picked file: a snapshot of Recent, from this song.
+      final items = recent?.items ?? const [];
+      if (items.isEmpty) return;
+      playlist = Playlist('Recent', [
+        for (final r in items) PlaylistEntry(r.name, () => recent!.read(r)),
+      ]);
+      final i = items.indexWhere((r) => r.key == _songKey);
+      playlistIndex = i < 0 ? 0 : i;
+    }
+    final n = playlist!.entries.length;
+    if (n == 0) return;
+    playlistIndex = (playlistIndex + delta) % n;
+    if (playlistIndex < 0) playlistIndex += n;
+    await _openEntry(autoplay: autoplay);
+  }
+
+  Future<void> _openEntry({required bool autoplay}) async {
+    final e = playlist!.entries[playlistIndex];
+    final Uint8List? bytes;
+    try {
+      bytes = await e.read();
+    } on FileReadException catch (x) {
+      _fail('${e.name}: ${x.message}');
+      return;
+    }
+    if (bytes == null) {
+      _fail('${e.name}: cannot read the file.');
+      return;
+    }
+    final keep = playlist;
+    final keepIndex = playlistIndex;
+    await load(e.name, bytes);
+    playlist = keep; // load() resets it for single files
+    playlistIndex = keepIndex;
+    if (autoplay && arm.armed && canPlay) await play();
+  }
 
   /// Sets loop point A or B at the play position (stored in song seconds
   /// at tempo 100 %, so they survive tempo changes).
@@ -719,6 +823,11 @@ class PlayerController extends ChangeNotifier {
       }
       state = PlayerState.ready;
       message = 'Finished.';
+      if (repeatAll && arm.armed && songSettings.repeat == RepeatMode.off) {
+        notifyListeners();
+        await _step(1, autoplay: true);
+        return;
+      }
     }
     notifyListeners();
   }

@@ -121,6 +121,16 @@ abstract class FileSource {
 
   /// Saves [bytes] where the user chooses. False when cancelled or failed.
   Future<bool> save(String name, String mime, Uint8List bytes);
+
+  /// Picks a folder (read access kept across restarts). Null when cancelled.
+  Future<({String uri, String name})?> pickFolder();
+
+  /// The MIDI files directly in the folder [uri], sorted by name. Throws
+  /// [FileReadException] when the folder cannot be read (e.g. access lost).
+  Future<List<({String name, String uri})>> listFolder(String uri);
+
+  /// Reads one file of a picked folder. Throws [FileReadException].
+  Future<PickedFile?> readUri(String uri);
 }
 
 class FileReadException implements Exception {
@@ -151,8 +161,31 @@ class PlatformFileSource implements FileSource {
       }) ??
       false;
 
-  Future<PickedFile?> _call(String name) async {
-    final r = await _method.invokeMapMethod<String, Object?>(name);
+  @override
+  Future<({String uri, String name})?> pickFolder() async {
+    final r = await _method.invokeMapMethod<String, Object?>('pickFolder');
+    if (r == null) return null;
+    return (uri: r['uri']! as String, name: r['name'] as String? ?? 'Folder');
+  }
+
+  @override
+  Future<List<({String name, String uri})>> listFolder(String uri) async {
+    final r = await _method.invokeMapMethod<String, Object?>('listFolder', uri);
+    final error = r?['error'];
+    if (r == null || error != null) {
+      throw FileReadException(error as String? ?? 'Cannot open the folder.');
+    }
+    return [
+      for (final f in (r['files']! as List).cast<Map<Object?, Object?>>())
+        (name: f['name'] as String, uri: f['uri'] as String),
+    ];
+  }
+
+  @override
+  Future<PickedFile?> readUri(String uri) => _call('readUri', uri);
+
+  Future<PickedFile?> _call(String name, [Object? args]) async {
+    final r = await _method.invokeMapMethod<String, Object?>(name, args);
     if (r == null) return null;
     final error = r['error'];
     if (error != null) throw FileReadException(error as String);

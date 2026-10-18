@@ -11,6 +11,7 @@ import 'app/generator/generator_controller.dart';
 import 'app/live/live_controller.dart';
 import 'app/live/midi_source.dart';
 import 'app/player/player_controller.dart';
+import 'app/storage/library_folder.dart';
 import 'app/storage/profile_store.dart';
 import 'app/storage/recent_files.dart';
 import 'app/storage/song_settings_store.dart';
@@ -94,6 +95,10 @@ class _TeslaMidiAppState extends State<TeslaMidiApp>
     player: player,
     store: widget.settings,
   );
+  late final LibraryFolder folder = LibraryFolder(
+    widget.files,
+    settings: widget.settings,
+  );
   final ValueNotifier<int> _tab = ValueNotifier(0);
   late final ProfileStore _profiles =
       widget.profileStore ?? ProfileStore(Directory.systemTemp);
@@ -114,6 +119,7 @@ class _TeslaMidiAppState extends State<TeslaMidiApp>
     unawaited(options.load().then((_) => _applyOptions()));
     options.addListener(_applyOptions);
     unawaited(gen.load());
+    unawaited(folder.load());
     // Player, live mode and the generator never output together.
     player.beforePlay = () async {
       await live.stop();
@@ -150,6 +156,7 @@ class _TeslaMidiAppState extends State<TeslaMidiApp>
     _idle.cancel();
     live.dispose();
     gen.dispose();
+    folder.dispose();
     player.dispose();
     volume.dispose();
     options.dispose();
@@ -215,6 +222,7 @@ class _TeslaMidiAppState extends State<TeslaMidiApp>
             LibraryPage(
               player: player,
               recent: widget.recent,
+              folder: folder,
               onOpened: () => _tab.value = 0,
             ),
           ),

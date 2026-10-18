@@ -1,7 +1,10 @@
-/// Library (screens.md §5): open a file, recent files, the bundled classics
-/// (coil version or original), built-in tunes and bench test files. Opening
-/// switches to the Player.
+/// Library (screens.md §5): open a file or a folder, recent files, the
+/// bundled classics (coil version or original), built-in tunes and bench
+/// test files. Opening switches to the Player; a song opened from a list
+/// makes that list the player's playlist (⏮ / ⏭, Repeat All).
 library;
+
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
@@ -10,12 +13,14 @@ import '../../../core/tunes/builtin_tunes.dart';
 import '../../../core/tunes/classics.dart';
 import '../more/credits_page.dart';
 import '../../player/player_controller.dart';
+import '../../storage/library_folder.dart';
 import '../../storage/recent_files.dart';
 import '../theme.dart';
 
 class LibraryPage extends StatelessWidget {
   final PlayerController player;
   final RecentFiles? recent;
+  final LibraryFolder? folder;
 
   /// Called after a song was opened (switch to the Player).
   final VoidCallback onOpened;
@@ -25,6 +30,7 @@ class LibraryPage extends StatelessWidget {
     required this.player,
     required this.onOpened,
     this.recent,
+    this.folder,
   });
 
   /// Only while a file loads: opening a song while one plays stops it and
@@ -39,7 +45,7 @@ class LibraryPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([player, ?recent]),
+      listenable: Listenable.merge([player, ?recent, ?folder]),
       builder: (context, _) {
         final textTheme = Theme.of(context).textTheme;
         final items = recent?.items ?? const <RecentFile>[];
@@ -60,6 +66,21 @@ class LibraryPage extends StatelessWidget {
                   ),
                 ),
               ),
+              if (folder != null) ...[
+                const SizedBox(height: 8),
+                SizedBox(
+                  height: 48,
+                  child: OutlinedButton.icon(
+                    key: const Key('libraryFolder'),
+                    onPressed: folder!.pick,
+                    icon: const Icon(Icons.drive_folder_upload),
+                    label: Text(
+                      folder!.uri == null ? 'Open a folder' : 'Change folder',
+                    ),
+                  ),
+                ),
+                if (folder!.uri != null) ..._folderSection(textTheme),
+              ],
               const SizedBox(height: 20),
               Row(
                 children: [
@@ -82,7 +103,7 @@ class LibraryPage extends StatelessWidget {
                     style: textTheme.bodySmall,
                   ),
                 ),
-              for (final r in items)
+              for (final (i, r) in items.indexed)
                 ListTile(
                   key: Key('recent_${r.key}'),
                   contentPadding: EdgeInsets.zero,
@@ -90,10 +111,15 @@ class LibraryPage extends StatelessWidget {
                   title: Text(r.name, overflow: TextOverflow.ellipsis),
                   subtitle: Text(_ago(r.opened)),
                   enabled: !_blocked,
-                  onTap: () => _open(() async {
-                    final bytes = await recent!.read(r);
-                    if (bytes != null) await player.load(r.name, bytes);
-                  }),
+                  onTap: () => _open(
+                    () => player.openFrom(
+                      Playlist('Recent', [
+                        for (final x in items)
+                          PlaylistEntry(x.name, () => recent!.read(x)),
+                      ]),
+                      i,
+                    ),
+                  ),
                   trailing: IconButton(
                     tooltip: 'Remove from recent files',
                     onPressed: () => recent!.remove(r.key),
@@ -125,14 +151,16 @@ class LibraryPage extends StatelessWidget {
               for (final c in classics) _classic(c),
               const SizedBox(height: 20),
               Text('Built-in tunes', style: textTheme.titleMedium),
-              for (final t in builtInTunes) _tune(t),
+              for (final (i, t) in builtInTunes.indexed)
+                _tune(t, 'Built-in tunes', builtInTunes, i),
               const SizedBox(height: 20),
               Text('Test files', style: textTheme.titleMedium),
               Text(
                 'For the bench: scope on the interrupter, coil power off.',
                 style: textTheme.bodySmall,
               ),
-              for (final t in testTunes) _tune(t),
+              for (final (i, t) in testTunes.indexed)
+                _tune(t, 'Test files', testTunes, i),
             ],
           ),
         );
@@ -165,15 +193,79 @@ class LibraryPage extends StatelessWidget {
     if (ok ?? false) await recent?.clear();
   }
 
-  Future<void> _openAsset(String asset, String name) => _open(() async {
+  List<Widget> _folderSection(TextTheme textTheme) {
+    final f = folder!;
+    final list = Playlist(f.name ?? 'Folder', [
+      for (final e in f.entries)
+        PlaylistEntry(
+          e.name,
+          () async => (await player.files.readUri(e.uri))?.bytes,
+        ),
+    ]);
+    return [
+      const SizedBox(height: 12),
+      Row(
+        children: [
+          const Icon(Icons.folder, color: Tokens.legendDim, size: 20),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              f.name ?? 'Folder',
+              key: const Key('folderName'),
+              style: textTheme.titleMedium,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          IconButton(
+            tooltip: 'Read the folder again',
+            onPressed: f.refresh,
+            icon: const Icon(Icons.refresh),
+          ),
+          IconButton(
+            key: const Key('folderClose'),
+            tooltip: 'Close the folder',
+            onPressed: f.forget,
+            icon: const Icon(Icons.close),
+          ),
+        ],
+      ),
+      if (f.error != null)
+        Text(f.error!, style: const TextStyle(color: Tokens.hazard)),
+      if (f.error == null && f.entries.isEmpty)
+        Text('No MIDI files in this folder.', style: textTheme.bodySmall),
+      for (final (i, e) in f.entries.indexed)
+        ListTile(
+          key: Key('folder_${e.name}'),
+          contentPadding: EdgeInsets.zero,
+          dense: true,
+          leading: const Icon(Icons.music_note),
+          title: Text(e.name, overflow: TextOverflow.ellipsis),
+          enabled: !_blocked,
+          onTap: () => _open(() => player.openFrom(list, i)),
+        ),
+    ];
+  }
+
+  static Future<Uint8List?> _asset(String asset) async {
     final data = await rootBundle.load(asset);
     // Exactly this asset's bytes: the ByteData can be a view into a larger
     // (cached) buffer.
-    await player.load(
-      name,
-      data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
-    );
-  });
+    return data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+  }
+
+  /// Coil versions of every classic, and the originals where they exist.
+  static final Playlist _coilList = Playlist('Classics (coil)', [
+    for (final c in classics)
+      PlaylistEntry('${c.title} (coil).mid', () => _asset(c.coilAsset)),
+  ]);
+  static final List<Classic> _withOriginal = [
+    for (final c in classics)
+      if (c.hasOriginal) c,
+  ];
+  static final Playlist _ogList = Playlist('Classics (OG)', [
+    for (final c in _withOriginal)
+      PlaylistEntry('${c.title} (original).mid', () => _asset(c.originalAsset)),
+  ]);
 
   // Two explicit buttons (user 2026-10-18): Coil and OG (the original).
   // They sit beside the tile, not in its `trailing`: a ListTile merges its
@@ -198,7 +290,7 @@ class LibraryPage extends StatelessWidget {
       _versionButton(
         Key('coil_${c.id}'),
         'Coil',
-        () => _openAsset(c.coilAsset, '${c.title} (coil).mid'),
+        () => _open(() => player.openFrom(_coilList, classics.indexOf(c))),
         filled: true,
       ),
       const SizedBox(width: 6),
@@ -206,7 +298,9 @@ class LibraryPage extends StatelessWidget {
           ? _versionButton(
               Key('original_${c.id}'),
               'OG',
-              () => _openAsset(c.originalAsset, '${c.title} (original).mid'),
+              () => _open(
+                () => player.openFrom(_ogList, _withOriginal.indexOf(c)),
+              ),
             )
           : const SizedBox(width: 52),
     ],
@@ -243,15 +337,24 @@ class LibraryPage extends StatelessWidget {
           );
   }
 
-  Widget _tune(BuiltInTune t) => ListTile(
-    key: Key('tune_${t.id}'),
-    contentPadding: EdgeInsets.zero,
-    leading: const Icon(Icons.queue_music, color: Tokens.legendDim),
-    title: Text(t.title),
-    subtitle: Text(t.description),
-    enabled: !_blocked,
-    onTap: () => _open(() => player.load(t.fileName, t.bytes)),
-  );
+  Widget _tune(BuiltInTune t, String label, List<BuiltInTune> all, int index) =>
+      ListTile(
+        key: Key('tune_${t.id}'),
+        contentPadding: EdgeInsets.zero,
+        leading: const Icon(Icons.queue_music, color: Tokens.legendDim),
+        title: Text(t.title),
+        subtitle: Text(t.description),
+        enabled: !_blocked,
+        onTap: () => _open(
+          () => player.openFrom(
+            Playlist(label, [
+              for (final x in all)
+                PlaylistEntry(x.fileName, () async => x.bytes),
+            ]),
+            index,
+          ),
+        ),
+      );
 }
 
 String _length(int seconds) =>

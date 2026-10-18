@@ -3,6 +3,7 @@ package com.pcbnchill.teslamidi
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.Executors
@@ -16,6 +17,8 @@ class FileOpener(private val activity: Activity) {
         const val REQUEST_CODE = 0x7E51
         const val REQUEST_OPEN_JSON = 0x7E52
         const val REQUEST_SAVE = 0x7E53
+        const val REQUEST_FOLDER = 0x7E54
+        val MIDI_EXTENSIONS = listOf(".mid", ".midi", ".rmi", ".kar")
         private const val MAX_BYTES = 16 * 1024 * 1024
         val MIME_TYPES = arrayOf(
             "audio/midi", "audio/x-midi", "audio/mid", "audio/sp-midi",
@@ -30,6 +33,60 @@ class FileOpener(private val activity: Activity) {
     private var pendingJson: ((Map<String, Any?>?) -> Unit)? = null
     private var pendingSave: ((Boolean) -> Unit)? = null
     private var saveBytes: ByteArray? = null
+    private var pendingFolder: ((Map<String, Any?>?) -> Unit)? = null
+
+    /**
+     * Picks a folder (ACTION_OPEN_DOCUMENT_TREE): read access to that folder
+     * only, kept across restarts (persisted grant); no storage permission.
+     */
+    fun pickFolder(result: (Map<String, Any?>?) -> Unit) {
+        pendingFolder?.invoke(null)
+        pendingFolder = result
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+        @Suppress("DEPRECATION")
+        activity.startActivityForResult(intent, REQUEST_FOLDER)
+    }
+
+    /** The folder's MIDI files (not subfolders), sorted by name. */
+    fun listFolder(uriText: String, result: (Map<String, Any?>) -> Unit) {
+        io.execute {
+            val reply: Map<String, Any?> = try {
+                val tree = Uri.parse(uriText)
+                val children = DocumentsContract.buildChildDocumentsUriUsingTree(
+                    tree, DocumentsContract.getTreeDocumentId(tree),
+                )
+                val out = ArrayList<Map<String, String>>()
+                activity.contentResolver.query(
+                    children,
+                    arrayOf(
+                        DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                        DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                    ),
+                    null, null, null,
+                )?.use { c ->
+                    while (c.moveToNext()) {
+                        val id = c.getString(0) ?: continue
+                        val name = c.getString(1) ?: continue
+                        val lower = name.lowercase()
+                        if (MIDI_EXTENSIONS.none { lower.endsWith(it) }) continue
+                        out.add(mapOf(
+                            "name" to name,
+                            "uri" to DocumentsContract.buildDocumentUriUsingTree(tree, id).toString(),
+                        ))
+                    }
+                } ?: throw IllegalStateException("Cannot open the folder.")
+                out.sortBy { it["name"]!!.lowercase() }
+                mapOf("files" to out)
+            } catch (e: Exception) {
+                mapOf("error" to (e.message ?: "Cannot open the folder."))
+            }
+            activity.runOnUiThread { result(reply) }
+        }
+    }
+
+    /** Reads one file of a picked folder. */
+    fun readUri(uriText: String, result: (Map<String, Any?>?) -> Unit) =
+        read(Uri.parse(uriText), result)
 
     /** Opens a profile JSON file (system picker, no permission). */
     fun pickJson(result: (Map<String, Any?>?) -> Unit) {
@@ -80,6 +137,32 @@ class FileOpener(private val activity: Activity) {
             pendingJson = null
             val uri = data?.data
             if (resultCode != Activity.RESULT_OK || uri == null) cb(null) else read(uri, cb)
+            return true
+        }
+        if (requestCode == REQUEST_FOLDER) {
+            val cb = pendingFolder ?: return true
+            pendingFolder = null
+            val uri = data?.data
+            if (resultCode != Activity.RESULT_OK || uri == null) {
+                cb(null)
+                return true
+            }
+            try {
+                activity.contentResolver.takePersistableUriPermission(
+                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                )
+            } catch (e: SecurityException) {
+                // Works for this run; after a restart the folder must be picked again.
+            }
+            val name = try {
+                val doc = DocumentsContract.buildDocumentUriUsingTree(
+                    uri, DocumentsContract.getTreeDocumentId(uri),
+                )
+                displayName(doc)
+            } catch (e: Exception) {
+                uri.lastPathSegment ?: "Folder"
+            }
+            cb(mapOf("uri" to uri.toString(), "name" to name))
             return true
         }
         if (requestCode == REQUEST_SAVE) {

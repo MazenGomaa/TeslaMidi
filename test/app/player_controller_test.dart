@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tesla_midi/app/output/arm_controller.dart';
 import 'package:tesla_midi/app/output/audio_output.dart';
 import 'package:tesla_midi/app/player/player_controller.dart';
+import 'package:tesla_midi/app/storage/recent_files.dart';
 import 'package:tesla_midi/core/tunes/builtin_tunes.dart';
 import 'package:tesla_midi/core/synth/burst_generator.dart';
 import 'package:tesla_midi/core/safety/safety_engine.dart' show Verdict;
@@ -150,6 +151,26 @@ class FakeFiles implements FileSource {
   Future<bool> save(String name, String mime, Uint8List bytes) async {
     saved[name] = bytes;
     return true;
+  }
+
+  /// A fake picked folder: uri → (file name → bytes).
+  final folders = <String, Map<String, Uint8List>>{};
+  ({String uri, String name})? nextFolder;
+  @override
+  Future<({String uri, String name})?> pickFolder() async => nextFolder;
+  @override
+  Future<List<({String name, String uri})>> listFolder(String uri) async {
+    final f = folders[uri];
+    if (f == null) throw const FileReadException('Cannot open the folder.');
+    return [for (final n in f.keys.toList()..sort()) (name: n, uri: '$uri/$n')];
+  }
+
+  @override
+  Future<PickedFile?> readUri(String uri) async {
+    final i = uri.lastIndexOf('/');
+    final bytes = folders[uri.substring(0, i)]?[uri.substring(i + 1)];
+    if (bytes == null) throw const FileReadException('Cannot read the file.');
+    return PickedFile(uri.substring(i + 1), bytes);
   }
 }
 
@@ -457,6 +478,99 @@ void main() {
       await poll();
       expect(player.state, PlayerState.ready);
       expect(player.message, 'Finished.');
+    });
+
+    group('playlist (⏮ / ⏭, Repeat All)', () {
+      Playlist list() => Playlist('Folder', [
+        for (final n in ['a.mid', 'b.mid', 'c.mid'])
+          PlaylistEntry(n, () async => twoSecondSong()),
+      ]);
+
+      test('next / previous wrap around the list', () async {
+        await player.openFrom(list(), 0);
+        expect(player.songName, 'a.mid');
+        await player.next();
+        expect(player.songName, 'b.mid');
+        await player.next();
+        await player.next();
+        expect(player.songName, 'a.mid'); // wrapped
+        await player.previous();
+        expect(player.songName, 'c.mid'); // wrapped back
+        expect(player.playlist?.label, 'Folder');
+      });
+
+      test('previous more than 3 s in goes back to the start', () async {
+        await player.openFrom(
+          Playlist('Folder', [
+            PlaylistEntry('a.mid', () async => twoSecondSong()),
+            PlaylistEntry('b.mid', () async => melodyBass()),
+          ]),
+          1,
+        );
+        await player.seek(3.5);
+        await player.previous();
+        expect(player.songName, 'b.mid');
+        expect(player.position, 0);
+      });
+
+      test('next while playing keeps playing (lead-in first)', () async {
+        await player.openFrom(list(), 0);
+        await arm.arm();
+        await player.play();
+        await pumpEventQueue();
+        await player.next();
+        await pumpEventQueue();
+        expect(player.songName, 'b.mid');
+        expect(player.state, PlayerState.playing);
+        expect(out.firstNonZeroFrame.last, greaterThanOrEqualTo(24000));
+      });
+
+      test('Repeat All: the end plays the next song', () async {
+        await player.openFrom(list(), 0);
+        await player.setRepeatAll(true);
+        await arm.arm();
+        await player.play();
+        await pumpEventQueue();
+        out.playedFrames = 48000 * 10;
+        await poll();
+        await pumpEventQueue();
+        expect(player.songName, 'b.mid');
+        expect(player.state, PlayerState.playing);
+      });
+
+      test('a single file falls back to a snapshot of Recent', () async {
+        final dir = Directory.systemTemp.createTempSync('pl');
+        addTearDown(() => dir.deleteSync(recursive: true));
+        final recent = RecentFiles(dir);
+        final p2 = PlayerController(
+          output: out,
+          files: files,
+          arm: arm,
+          recent: recent,
+          compute: inline,
+        );
+        await p2.load('x.mid', twoSecondSong());
+        await p2.load('y.mid', melodyBass());
+        expect(p2.playlist, isNull);
+        await p2.next(); // Recent is [y, x]; from y → x
+        expect(p2.songName, 'x.mid');
+        p2.dispose();
+      });
+
+      test('an unreadable entry shows a message, no crash', () async {
+        await player.openFrom(
+          Playlist('Folder', [
+            PlaylistEntry('a.mid', () async => twoSecondSong()),
+            PlaylistEntry(
+              'gone.mid',
+              () async => throw const FileReadException('Cannot read.'),
+            ),
+          ]),
+          0,
+        );
+        await player.next();
+        expect(player.message, contains('gone.mid'));
+      });
     });
 
     test('A–B: past B playback jumps back to A', () async {

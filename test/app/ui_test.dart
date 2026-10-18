@@ -292,6 +292,33 @@ void main() {
     await unmount(tester);
   });
 
+  testWidgets('folder: pick, open a song, ⏭ goes to the next file', (
+    tester,
+  ) async {
+    final (_, files) = await pumpApp(tester);
+    files
+      ..folders['tree:/coil'] = {
+        'one.mid': twoSecondSong(),
+        'two.mid': twoSecondSong(),
+      }
+      ..nextFolder = (uri: 'tree:/coil', name: 'Coil songs');
+    await tester.tap(find.byKey(const Key('tabLibrary')));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('libraryFolder')));
+    await settle(tester);
+    expect(find.byKey(const Key('folderName')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('folder_one.mid')));
+    await settle(tester);
+    expect(find.text('one.mid'), findsOneWidget); // on the Player
+    await tester.tap(find.byKey(const Key('next')));
+    await settle(tester);
+    expect(find.text('two.mid'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('next')));
+    await settle(tester);
+    expect(find.text('one.mid'), findsOneWidget); // wraps
+    await unmount(tester);
+  });
+
   testWidgets('help shows the required safety text', (tester) async {
     await pumpApp(tester);
     await tester.tap(find.byKey(const Key('tabSettings')));
