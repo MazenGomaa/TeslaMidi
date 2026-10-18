@@ -295,10 +295,16 @@ class GeneratorSynth {
         return null;
       case GateMode.time:
         final period = s.gateOn + s.gateOff;
-        final k = ((x - _gateStart) / period).floorToDouble();
-        final into = x - _gateStart - k * period;
+        final rel = x - _gateStart;
+        var k = (rel / period).floorToDouble();
+        // Rounding: a time at a window's start belongs to that window, not
+        // to the end of the one before (else the gate would "reopen" at x
+        // itself, forever: the freeze of 2026-10-18).
+        if (rel - (k + 1) * period > -1e-9) k += 1;
+        final into = rel - k * period;
         if (into < s.gateOn - 1e-12) return null;
-        return _gateStart + (k + 1) * period;
+        final reopen = _gateStart + (k + 1) * period;
+        return reopen > x ? reopen : null;
       case GateMode.count:
         return x < _closedUntil ? _closedUntil : null;
     }
@@ -322,8 +328,14 @@ class GeneratorSynth {
     return out;
   }
 
+  /// Backstop: more events than this in one chunk means a scheduling bug;
+  /// the chunk stops there instead of freezing the app (a 10 ms chunk at
+  /// the 5 kHz maximum has ≈ 100).
+  static const int maxStepsPerChunk = 100000;
+
   void _generate(double t1) {
-    while (true) {
+    var steps = 0;
+    while (steps++ < maxStepsPerChunk) {
       final shot = _shots.isEmpty ? double.infinity : _shots.first;
       final a = _t1.next, b = _t2.next;
       final x = math.min(shot, math.min(a, b));

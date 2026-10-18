@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -380,6 +381,54 @@ void main() {
       expect(back.name, 'Mine');
       expect(back.settings, p.settings);
     });
+  });
+
+  group('changes while running never freeze (2026-10-18)', () {
+    test('time gate switched on at any moment', () {
+      // The device froze: a pulse exactly at a window start was counted in
+      // the window before, and the gate "reopened" at the same instant.
+      for (var i = 0; i < 300; i++) {
+        final g = GeneratorSynth(const GeneratorSettings(frequency: 100), rate);
+        for (var c = 0; c < 60 + i; c++) {
+          g.renderMono(chunk);
+        }
+        g.update(g.settings.copyWith(gate: GateMode.time));
+        for (var c = 0; c < 300; c++) {
+          g.renderMono(chunk);
+        }
+      }
+    }, timeout: const Timeout(Duration(seconds: 30)));
+
+    test('random settings changes on random chunks', () {
+      final r = math.Random(7);
+      double pick(List<double> v) => v[r.nextInt(v.length)];
+      final g = GeneratorSynth(const GeneratorSettings(), rate);
+      for (var c = 0; c < 6000; c++) {
+        if (r.nextInt(10) == 0) {
+          final s = g.settings;
+          g.update(switch (r.nextInt(9)) {
+            0 => s.copyWith(gate: GateMode.values[r.nextInt(3)]),
+            1 => s.copyWith(
+              gateOn: pick([0.001, 0.01, 0.05, 0.3]),
+              gateOff: pick([0.001, 0.02, 0.45, 1]),
+            ),
+            2 => s.copyWith(gateCount: r.nextInt(20) + 1),
+            3 => s.copyWith(frequency: pick([0.1, 1, 50, 100, 333.3, 5000])),
+            4 => s.copyWith(sweepOn: r.nextBool(), sweepLoop: r.nextBool()),
+            5 => s.copyWith(fmDepth: pick([0, 1, 12]), fmRate: pick([0.1, 5])),
+            6 => s.copyWith(tone2On: r.nextBool()),
+            7 => s.copyWith(
+              mode: r.nextBool() ? GenMode.pulses : GenMode.waveform,
+            ),
+            _ => s.copyWith(width: pick([100e-6, 150e-6, 1000e-6])),
+          });
+        }
+        if (r.nextInt(50) == 0) g.toneOn = !g.toneOn;
+        if (r.nextInt(80) == 0) g.fire(3);
+        g.renderMono(chunk); // throws on overlapping pulses
+      }
+      expect(g.counters.offered, greaterThan(0));
+    }, timeout: const Timeout(Duration(seconds: 60)));
   });
 
   test('scope shows the real output around the last pulse', () {
