@@ -106,11 +106,9 @@ class GeneratorSynth {
   GeneratorSynth(
     GeneratorSettings settings,
     this.sampleRate, {
-    OutputPolarity polarity = OutputPolarity.normal,
-    bool toneOn = true,
-  }) : _s = settings.clamped(),
-       _polarity = polarity,
-       _toneOn = toneOn {
+    this._polarity = OutputPolarity.normal,
+    this._toneOn = true,
+  }) : _s = settings.clamped() {
     _safety = _s.effectiveSafety;
     _engine = SafetyEngine(_safety);
     _renderer = _newRenderer();
