@@ -2,7 +2,7 @@
 
 **Navigation (2026-10-15, Generator added 2026-10-18):** five tabs: Player, Library, Live, Generator, Settings. Everything for one song is in **Song settings** (from the Player); everything else (output incl. sample rate, profiles, export, help, about) is in **Settings**. There are no hidden developer options (removed in M6, user 2026-10-18). Player and Live fit one screen without scrolling; on the Generator only the settings tabs scroll.
 
-The **Stop** button and the **Arm** state are visible on every screen that can produce output. Built as a safety rail that wraps the whole app (`AppFrame`), so it also stays on pushed pages such as Song settings while a song plays.
+The **Stop** button and the **Arm** state are visible on every screen that can produce output. While armed the screen stays on; after the auto-disarm time with nothing playing (default 20 s, Settings → Output) the app disarms. Built as a safety rail that wraps the whole app (`AppFrame`), so it also stays on pushed pages such as Song settings while a song plays.
 
 1. **Player**
    - Open `.mid` / `.midi` / `.rmi` via the system file picker and the "open with" intent.

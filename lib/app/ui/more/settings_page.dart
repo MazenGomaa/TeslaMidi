@@ -106,6 +106,31 @@ class SettingsPage extends StatelessWidget {
                 ),
               ],
               const SizedBox(height: 16),
+              Text('Auto-disarm', style: t.bodyMedium),
+              const SizedBox(height: 6),
+              if (options != null)
+                SegmentedButton<int>(
+                  key: const Key('idleDisarm'),
+                  showSelectedIcon: false,
+                  segments: [
+                    for (final c in OutputOptions.idleChoices)
+                      ButtonSegment(
+                        value: c,
+                        label: Text(c < 60 ? '${c}s' : '${c ~/ 60}m'),
+                      ),
+                  ],
+                  selected: {options!.idleSeconds},
+                  onSelectionChanged: (c) => options!.setIdleSeconds(c.single),
+                ),
+              const SizedBox(height: 4),
+              Text(
+                'Disarms after this long with nothing playing (a paused or '
+                'finished song counts as nothing). Live and the generator '
+                'count as playing while they run. While armed, the screen '
+                'stays on.',
+                style: t.bodySmall,
+              ),
+              const SizedBox(height: 16),
               Text('Silence before playing', style: t.bodyMedium),
               const SizedBox(height: 6),
               if (options != null)

@@ -4,19 +4,32 @@ import 'audio_output.dart';
 
 /// Arm state (safety-engine.md §4). Disarmed on start; nothing is output
 /// until the user arms. Disarmed again on focus loss, output-device change,
-/// Stop, and after [idleTimeout] with no output.
+/// Stop, and after [idleTimeout] with no output (Settings → Output →
+/// Auto-disarm; user decision 2026-10-18: default 20 s, 10 s – 10 min, no
+/// "never").
 class ArmController extends ChangeNotifier {
-  static const Duration defaultIdleTimeout = Duration(minutes: 10);
+  static const Duration defaultIdleTimeout = Duration(seconds: 20);
+  static const Duration minIdleTimeout = Duration(seconds: 10);
+  static const Duration maxIdleTimeout = Duration(minutes: 10);
 
   final AudioOutput output;
   final DateTime Function() _now;
-  final Duration idleTimeout;
+  Duration _idleTimeout;
+  Duration get idleTimeout => _idleTimeout;
+
+  /// Clamped to [minIdleTimeout]…[maxIdleTimeout].
+  set idleTimeout(Duration d) => _idleTimeout = _clampIdle(d);
+
+  static Duration _clampIdle(Duration d) => d < minIdleTimeout
+      ? minIdleTimeout
+      : (d > maxIdleTimeout ? maxIdleTimeout : d);
 
   ArmController(
     this.output, {
     DateTime Function()? clock,
-    this.idleTimeout = defaultIdleTimeout,
-  }) : _now = clock ?? DateTime.now {
+    Duration idleTimeout = defaultIdleTimeout,
+  }) : _now = clock ?? DateTime.now,
+       _idleTimeout = _clampIdle(idleTimeout) {
     _lastOutput = _now();
   }
 
@@ -60,7 +73,11 @@ class ArmController extends ChangeNotifier {
       return;
     }
     if (_armed && _now().difference(_lastOutput) >= idleTimeout) {
-      await disarm('No output for ${idleTimeout.inMinutes} minutes.');
+      await disarm('No output for ${idleText(idleTimeout)}.');
     }
   }
 }
+
+/// "20 s", "1 min", "10 min".
+String idleText(Duration d) =>
+    d.inSeconds < 60 ? '${d.inSeconds} s' : '${d.inMinutes} min';

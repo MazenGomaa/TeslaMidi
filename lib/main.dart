@@ -114,7 +114,8 @@ class _TeslaMidiAppState extends State<TeslaMidiApp>
     WidgetsBinding.instance.addObserver(this);
     // Disarmed on start, on both sides (CLAUDE.md rule 7).
     unawaited(arm.disarm('Nothing is output until you arm.'));
-    _idle = Timer.periodic(const Duration(seconds: 15), (_) => arm.checkIdle());
+    // Every second: the auto-disarm time can be as short as 10 s.
+    _idle = Timer.periodic(const Duration(seconds: 1), (_) => arm.checkIdle());
     unawaited(volume.load().then((_) => volume.start()));
     unawaited(options.load().then((_) => _applyOptions()));
     options.addListener(_applyOptions);
@@ -170,6 +171,7 @@ class _TeslaMidiAppState extends State<TeslaMidiApp>
   void _applyOptions() {
     unawaited(player.setForcedRate(options.forcedRate));
     player.leadIn = options.leadIn;
+    arm.idleTimeout = Duration(seconds: options.idleSeconds);
   }
 
   /// The warning strip: settings that change how music is output.

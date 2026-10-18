@@ -87,6 +87,13 @@ class MainActivity : FlutterActivity() {
                     val armed = call.arguments as Boolean
                     output.setArmed(armed)
                     if (!armed) guard.abandonFocus()
+                    // Armed: the screen stays on (no dim, no lock); disarmed:
+                    // the phone's own timeout again (user 2026-10-18).
+                    if (armed) {
+                        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    } else {
+                        window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    }
                     result.success(null)
                 }
                 "start" -> {

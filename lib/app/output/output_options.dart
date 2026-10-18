@@ -12,6 +12,10 @@ enum SampleRateChoice { native, rate44100, rate48000 }
 class OutputOptions extends ChangeNotifier {
   static const String sampleRateKey = 'devSampleRate';
   static const String leadInKey = 'leadIn';
+  static const String idleKey = 'idleDisarmSeconds';
+
+  /// Choices for Output → Auto-disarm (seconds without output).
+  static const List<int> idleChoices = [10, 20, 60, 300, 600];
 
   /// Choices for Output → Silence before playing (seconds).
   static const List<double> leadInChoices = [0.5, 1.0, 2.0];
@@ -34,6 +38,9 @@ class OutputOptions extends ChangeNotifier {
   /// (2026-10-18); more silence is only safer. Default and minimum 0.5 s.
   double leadIn = 0.5;
 
+  /// Disarm after this many seconds with no output (default 20 s).
+  int idleSeconds = 20;
+
   /// True when an option differs from its default.
   bool get changed => sampleRate != SampleRateChoice.native;
 
@@ -45,7 +52,15 @@ class OutputOptions extends ChangeNotifier {
     );
     final l = double.tryParse(await settings?.getString(leadInKey) ?? '');
     leadIn = leadInChoices.contains(l) ? l! : 0.5;
+    final i = int.tryParse(await settings?.getString(idleKey) ?? '');
+    idleSeconds = idleChoices.contains(i) ? i! : 20;
     notifyListeners();
+  }
+
+  Future<void> setIdleSeconds(int seconds) async {
+    idleSeconds = seconds;
+    notifyListeners();
+    await settings?.setString(idleKey, '$seconds');
   }
 
   Future<void> setLeadIn(double seconds) async {

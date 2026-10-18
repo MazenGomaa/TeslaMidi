@@ -33,7 +33,8 @@ Hard ranges are enforced in the core, not only in the UI: values outside them ar
   - on app start;
   - on output-device change (Bluetooth device connected/disconnected/switched, wired adapter plugged/unplugged);
   - on audio-focus loss of any kind (`signal-design.md` §6);
-  - after 10 min with no output.
+  - after the **auto-disarm time** with no output: Settings → Output → Auto-disarm, **default 20 s**, choices 10 s / 20 s / 1 min / 5 min / 10 min, no "never" (user decision 2026-10-18; was a fixed 10 min). "No output" = nothing playing: a paused or finished song is idle; live mode and the generator count as output while they run. Checked every second.
+  - While armed, the **screen stays on** (`FLAG_KEEP_SCREEN_ON`; no dim, no lock); disarmed, the phone's own timeout applies (user 2026-10-18).
 - **Stop.** A large, always-visible Stop button. Also stop on `ACTION_AUDIO_BECOMING_NOISY` (headphones / Bluetooth disconnect). A **disarm while playing** (the rail switch, idle timeout) pauses the player at its position with exact zero (2026-10-18; before, the player stayed "playing" without output). Stopping outputs exact zero immediately (no fade) and **disarms** (user decision 2026-10-14), including the stop on `BECOMING_NOISY`. Pause (the Play/Pause button) keeps the app armed.
 - **Start silence.** 0.5 s of exact zero before any song, and after a seek or resume. After at least one burst allowance of silence the buckets start full. Output → **Silence before playing** (2026-10-18) can lengthen it to 1 s or 2 s for player, live and generator (some Bluetooth receivers clip the first notes while waking up); 0.5 s stays the default and the minimum (`clampLeadIn`, 0.5–2 s).
 - **Defaults are conservative and apply to every new install.** Imported profiles go through the same clamping.

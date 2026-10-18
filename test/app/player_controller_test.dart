@@ -369,7 +369,26 @@ void main() {
     expect(out.writtenFrames, 0);
   });
 
+  test('idle: disarm after 20 s without output by default', () async {
+    await arm.arm();
+    now = now.add(const Duration(seconds: 19));
+    await arm.checkIdle();
+    expect(arm.armed, isTrue);
+    now = now.add(const Duration(seconds: 1));
+    await arm.checkIdle();
+    expect(arm.armed, isFalse);
+    expect(arm.disarmReason, 'No output for 20 s.');
+  });
+
+  test('idle time is clamped to 10 s – 10 min (no "never")', () {
+    arm.idleTimeout = const Duration(seconds: 1);
+    expect(arm.idleTimeout, const Duration(seconds: 10));
+    arm.idleTimeout = const Duration(hours: 5);
+    expect(arm.idleTimeout, const Duration(minutes: 10));
+  });
+
   test('idle: disarm after 10 minutes without output', () async {
+    arm.idleTimeout = const Duration(minutes: 10);
     await arm.arm();
     now = now.add(const Duration(minutes: 9, seconds: 59));
     await arm.checkIdle();
@@ -381,6 +400,7 @@ void main() {
   });
 
   test('idle timer does not fire while output is running', () async {
+    arm.idleTimeout = const Duration(minutes: 10);
     await arm.arm();
     arm.outputActive = true;
     now = now.add(const Duration(minutes: 30));
