@@ -300,6 +300,18 @@ void main() {
       );
       await settle(tester);
     }
+    // Waveform mode: the Shape tab says why only the level is there.
+    await tester.tap(find.text('Waveform'));
+    await settle(tester);
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const Key('genTabs')),
+        matching: find.text('Shape'),
+      ),
+    );
+    await settle(tester);
+    expect(find.byKey(const Key('shapeWaveNote')), findsOneWidget);
+    expect(find.byKey(const Key('lobeOff')), findsNothing);
     await tester.tap(find.byKey(const Key('genStart'))); // now Stop
     await settle(tester);
     expect(out.running, isFalse);

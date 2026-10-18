@@ -859,6 +859,18 @@ class _ShapeTab extends StatelessWidget {
         decimals: 0,
         onChanged: (v) => gen.update(s.copyWith(amplitude: v)),
       ),
+      if (!pulse)
+        const Padding(
+          key: Key('shapeWaveNote'),
+          padding: EdgeInsets.only(top: 4),
+          child: Text(
+            'Waveform mode sends whole cycles, so only the level applies '
+            'here. Pulse width, lobe, negative lobe off and pass-through are '
+            'pulse settings: switch to Pulses at the top. The square wave\'s '
+            'high part is in the Tone tab.',
+            style: TextStyle(fontSize: 12, color: Tokens.legendDim),
+          ),
+        ),
       if (pulse) ...[
         _NumRow(
           label: 'Width W',
