@@ -81,7 +81,7 @@ void main() {
     (j['safety']! as Map)['maxBps'] = 5000;
     (j['safety']! as Map)['minGapMs'] = 0.1;
     (j['safety']! as Map)['allowanceMs'] = 500;
-    (j['music']! as Map)['voices'] = 9;
+    (j['music']! as Map)['voices'] = 99;
     (j['music']! as Map)['minHz'] = 900;
     (j['music']! as Map)['maxHz'] = 100;
     (j['pulse']! as Map)['amplitude'] = 3;
@@ -91,7 +91,7 @@ void main() {
     expect(s.allowance, SafetySettings.maxAllowance);
     // Clamped to 0.3 ms, then raised to pulse length + settle (0.5 ms).
     expect(s.minGap, closeTo(0.0005, 1e-12));
-    expect(r.profile.music.polyphony, 4);
+    expect(r.profile.music.polyphony, 16);
     expect(
       (r.profile.music.minFrequency, r.profile.music.maxFrequency),
       (100, 900),

@@ -116,7 +116,7 @@ class PlayerPage extends StatelessWidget {
                     onScrubStart: busy ? null : player.beginScrub,
                     onScrub: busy ? null : player.scrubTo,
                     onScrubEnd: busy ? null : player.endScrub,
-                    audible: player.effectiveProfile.music.audible,
+                    audible: player.effectiveProfile.music.noteAudible,
                     shownNote: _shownNote(player),
                   ),
                 ),
@@ -207,6 +207,8 @@ String editsText(SongSettings s) {
       'Transpose ${s.transpose > 0 ? '+' : '−'}${s.transpose.abs()}',
     if ((s.tempo - 1).abs() > 1e-9) 'Tempo ${(s.tempo * 100).round()} %',
     if (channels.isNotEmpty) '${channels.length} ch edited',
+    if (s.mutedTracks.isNotEmpty || s.soloTracks.isNotEmpty)
+      '${{...s.mutedTracks, ...s.soloTracks}.length} tracks edited',
     if (s.loopA != null && s.loopB != null) 'Loop A–B',
   ].join(' · ');
 }

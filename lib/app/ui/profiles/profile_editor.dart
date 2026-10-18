@@ -201,8 +201,12 @@ class _ProfileEditorState extends State<ProfileEditor> {
               SegmentedButton<int>(
                 key: const Key('voices'),
                 segments: [
-                  for (var v = 1; v <= MusicSettings.maxPolyphony; v++)
-                    ButtonSegment(value: v, label: Text('$v')),
+                  // 1–4 or All; an imported 5–15 shows as its own choice.
+                  for (final v in {1, 2, 3, 4, voices, MusicSettings.allVoices})
+                    ButtonSegment(
+                      value: v,
+                      label: Text(v == MusicSettings.allVoices ? 'All' : '$v'),
+                    ),
                 ],
                 selected: {voices},
                 onSelectionChanged: (v) => setState(() => voices = v.single),

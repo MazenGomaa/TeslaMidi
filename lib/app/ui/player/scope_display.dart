@@ -25,7 +25,7 @@ class ScopeDisplay extends StatefulWidget {
   /// Playback seconds, and whether it is advancing.
   final double position;
   final bool playing;
-  final bool Function(int channel) audible;
+  final bool Function(int channel, int track) audible;
 
   /// Where a written note is drawn: after transpose, the song's fit shift
   /// and the channel octave (so a whole-song shift moves everything).
@@ -261,7 +261,7 @@ class _RollPainter extends CustomPainter {
   final BpsGraph? graph;
   final double position;
   final double window;
-  final bool Function(int channel) audible;
+  final bool Function(int channel, int track) audible;
   final int Function(int channel, int note) shownNote;
 
   _RollPainter({
@@ -322,7 +322,7 @@ class _RollPainter extends CustomPainter {
         if (b < t0) continue;
         if (a > tEnd) break; // sorted by start
         final col = Tokens.channel(n.channel);
-        fill.color = audible(n.channel)
+        fill.color = audible(n.channel, n.track)
             ? Tokens.faded(col)
             : col.withValues(alpha: 0.12);
         canvas.drawRect(

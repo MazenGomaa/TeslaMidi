@@ -39,7 +39,9 @@ Map<String, Object?> profileToJson(Profile p) => {
   'name': p.name,
   'note': p.note,
   'music': {
-    'voices': p.music.polyphony,
+    'voices': p.music.polyphony == MusicSettings.allVoices
+        ? 'all'
+        : p.music.polyphony,
     'priority': p.music.priority.name,
     'minHz': p.music.minFrequency,
     'maxHz': p.music.maxFrequency,
@@ -146,7 +148,9 @@ ProfileImport profileFromJson(Map<String, Object?> j) {
   }
   final voices = clamp(
     'Voices',
-    num_(music, 'voices', 1).roundToDouble(),
+    music['voices'] == 'all'
+        ? MusicSettings.allVoices.toDouble()
+        : num_(music, 'voices', 1).roundToDouble(),
     MusicSettings.minPolyphony.toDouble(),
     MusicSettings.maxPolyphony.toDouble(),
     '',

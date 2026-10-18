@@ -6,10 +6,15 @@ import 'package:tesla_midi/app/ui/more/settings_page.dart';
 import 'package:tesla_midi/app/ui/library/library_page.dart';
 import 'package:tesla_midi/app/ui/live/live_page.dart';
 import 'package:tesla_midi/app/ui/player/player_page.dart';
+import 'package:tesla_midi/app/ui/profiles/profile_editor.dart';
 import 'package:tesla_midi/app/ui/theme.dart';
+import 'package:tesla_midi/core/profile/builtin_profiles.dart';
+import 'package:tesla_midi/core/profile/profile.dart';
+import 'package:tesla_midi/core/synth/music_settings.dart';
 import 'package:tesla_midi/core/tunes/builtin_tunes.dart';
 import 'package:tesla_midi/main.dart';
 
+import '../support/midi_builder.dart';
 import 'player_controller_test.dart'
     show FakeFiles, FakeOutput, FakeSettings, twoSecondSong;
 
@@ -153,6 +158,89 @@ void main() {
     await settle(tester);
     expect(selected(tester, 'mute0'), isTrue);
     await unmount(tester);
+  });
+
+  testWidgets('song settings: Tracks only for multi-track files; mute and '
+      'solo per track', (tester) async {
+    final (_, files) = await pumpApp(tester);
+    final tune = builtInTunes.firstWhere((t) => t.id == 'melody_bass');
+    files.next = PickedFile(tune.fileName, tune.bytes);
+    await tester.tap(find.byKey(const Key('open')));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('songSettings')));
+    await tester.pumpAndSettle();
+    expect(find.text('Tracks'), findsNothing); // one track
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    // Two parts on one channel, in two tracks.
+    final melody = TrackBuilder()
+      ..trackName(0, 'Melody')
+      ..noteOn(0, 0, 72, 100)
+      ..noteOff(960, 0, 72);
+    final bass = TrackBuilder()
+      ..trackName(0, 'Bass')
+      ..noteOn(0, 0, 48, 100)
+      ..noteOff(960, 0, 48);
+    files.next = PickedFile(
+      'two_tracks.mid',
+      smf(format: 1, division: 480, tracks: [melody.build(), bass.build()]),
+    );
+    await tester.tap(find.byKey(const Key('open')));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('songSettings')));
+    await tester.pumpAndSettle();
+    final list = find.byKey(const Key('songSettingsList'));
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('trackMute1')),
+      200,
+      scrollable: find
+          .descendant(of: list, matching: find.byType(Scrollable))
+          .first,
+    );
+    expect(find.text('Melody'), findsWidgets);
+    expect(find.byKey(const Key('track0')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('trackMute1')));
+    await settle(tester);
+    expect(selected(tester, 'trackMute1'), isTrue);
+    await tester.tap(find.byKey(const Key('trackSolo0')));
+    await settle(tester);
+    expect(selected(tester, 'trackSolo0'), isTrue);
+    await unmount(tester);
+  });
+
+  testWidgets('profile editor: Voices offers All (16)', (tester) async {
+    Profile? saved;
+    final p = builtInProfiles.first.copyWith();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ProfileEditor(
+          initial: p,
+          onSave: (e) async {
+            saved = e;
+            return null;
+          },
+        ),
+      ),
+    );
+    await tester.tap(find.text('All'));
+    await tester.pump();
+    expect(
+      tester
+          .widget<SegmentedButton<int>>(find.byKey(const Key('voices')))
+          .selected,
+      {MusicSettings.allVoices},
+    );
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('saveProfile')),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(find.byKey(const Key('saveProfile')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('saveProfile')));
+    await tester.pumpAndSettle();
+    expect(saved?.music.polyphony, MusicSettings.allVoices);
   });
 
   testWidgets('library: a built-in tune opens in the player', (tester) async {

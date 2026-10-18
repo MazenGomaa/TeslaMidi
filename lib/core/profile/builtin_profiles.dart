@@ -134,6 +134,30 @@ final List<Profile> builtInProfiles = List.unmodifiable([
       maxDuty: 0.05,
     ),
   ),
+  // Every note gets a voice (user 2026-10-18, "All Voices", cap 16). Same
+  // limits as the RP1-minimum profiles: the 1000 BPS cap and 5 % duty are
+  // shared by all voices, so dense chords are thinned (gap and BPS), never
+  // louder or hotter. Priority only matters beyond 16 held notes.
+  Profile(
+    name: 'All Voices',
+    note:
+        'Only with the RP1 on-time knob fully down. Every note plays; 1000 '
+        'BPS shared by all voices, so dense chords get thinned.',
+    builtIn: true,
+    music: const MusicSettings(
+      polyphony: MusicSettings.allVoices,
+      priority: VoicePriority.newest,
+      minFrequency: 65,
+      maxFrequency: 988,
+    ),
+    safety: const SafetySettings(
+      maxBps: 1000,
+      allowance: 0.020,
+      minGap: 0.0005,
+      onTime: 50e-6,
+      maxDuty: 0.05,
+    ),
+  ),
   Profile(
     name: 'Square test',
     note: 'Troubleshooting.',

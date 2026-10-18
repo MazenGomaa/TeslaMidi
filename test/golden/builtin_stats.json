@@ -53,6 +53,12 @@
     "droppedGap": 0,
     "droppedLimit": 0
   },
+  "scale × All Voices": {
+    "events": 3708,
+    "sent": 3708,
+    "droppedGap": 0,
+    "droppedLimit": 0
+  },
   "melody_bass × Bring-up": {
     "events": 4745,
     "sent": 4745,
@@ -102,6 +108,12 @@
     "droppedLimit": 0
   },
   "melody_bass × KB0032 DRSSTC duet, RP1 at minimum": {
+    "events": 6472,
+    "sent": 6127,
+    "droppedGap": 345,
+    "droppedLimit": 0
+  },
+  "melody_bass × All Voices": {
     "events": 6472,
     "sent": 6127,
     "droppedGap": 345,
@@ -159,6 +171,12 @@
     "events": 8286,
     "sent": 7174,
     "droppedGap": 1112,
+    "droppedLimit": 0
+  },
+  "chords × All Voices": {
+    "events": 12332,
+    "sent": 9514,
+    "droppedGap": 2818,
     "droppedLimit": 0
   }
 }

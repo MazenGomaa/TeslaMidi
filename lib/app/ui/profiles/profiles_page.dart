@@ -223,7 +223,6 @@ class _ProfilesPageState extends State<ProfilesPage> {
 
 /// "1 voice, 400 BPS, 65–392 Hz" (design.md §4).
 String _summary(Profile p) {
-  final v = p.music.polyphony == 1 ? '1 voice' : '${p.music.polyphony} voices';
-  return '$v, ${p.safety.maxBps.round()} BPS, '
+  return '${p.voicesLabel}, ${p.safety.maxBps.round()} BPS, '
       '${p.music.minFrequency.round()}–${p.music.maxFrequency.round()} Hz';
 }

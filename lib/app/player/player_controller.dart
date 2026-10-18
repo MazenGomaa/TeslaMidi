@@ -310,6 +310,11 @@ class PlayerController extends ChangeNotifier {
       _channels ??= _song == null ? const [] : channelSummaries(_song!);
   List<ChannelInfo>? _channels;
 
+  /// Tracks that have notes (computed once per song).
+  List<TrackInfo> get tracks =>
+      _tracks ??= _song == null ? const [] : trackSummaries(_song!);
+  List<TrackInfo>? _tracks;
+
   /// Who held each voice when, in playback seconds (note view).
   List<VoiceSegment> get segments => _pass?.segments ?? const [];
 
@@ -380,6 +385,7 @@ class PlayerController extends ChangeNotifier {
       });
       _song = result.$1;
       _channels = null;
+      _tracks = null;
       _pass = result.$2;
       autoShift = result.$3;
       graph = result.$4;

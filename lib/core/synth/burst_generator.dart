@@ -395,7 +395,7 @@ List<_Instance> _instances(MidiSong song, MusicSettings settings) {
   final lastByKey = <int, _Instance>{};
   var id = 0;
   for (final n in song.notes) {
-    if (!settings.audible(n.channel)) continue;
+    if (!settings.noteAudible(n.channel, n.track)) continue;
     if (settings.levelOf(n.channel) <= 0) continue; // level 0 = silent
     if (n.end <= n.start) continue;
     final inst = _Instance(

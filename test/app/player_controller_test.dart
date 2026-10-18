@@ -672,6 +672,7 @@ void main() {
       'KB0032 DRSSTC duet',
       'KB0032 DRSSTC, RP1 at minimum',
       'KB0032 DRSSTC duet, RP1 at minimum',
+      'All Voices',
     ]);
   });
 

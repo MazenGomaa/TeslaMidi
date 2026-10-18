@@ -54,6 +54,11 @@ class SongSettings {
   final double tempo;
   final Set<int> muted;
   final Set<int> solo;
+
+  /// Per-track Mute / Solo (file track index; user 2026-10-18). A note
+  /// plays only if its channel and its track are both audible.
+  final Set<int> mutedTracks;
+  final Set<int> soloTracks;
   final RepeatMode repeat;
 
   /// A–B loop points in song seconds (at tempo 100 %).
@@ -72,6 +77,8 @@ class SongSettings {
     this.tempo = 1.0,
     this.muted = const {9},
     this.solo = const {},
+    this.mutedTracks = const {},
+    this.soloTracks = const {},
     this.repeat = RepeatMode.off,
     this.loopA,
     this.loopB,
@@ -89,6 +96,8 @@ class SongSettings {
     double? tempo,
     Set<int>? muted,
     Set<int>? solo,
+    Set<int>? mutedTracks,
+    Set<int>? soloTracks,
     RepeatMode? repeat,
     Object? loopA = _keep,
     Object? loopB = _keep,
@@ -104,6 +113,8 @@ class SongSettings {
     tempo: tempo ?? this.tempo,
     muted: muted ?? this.muted,
     solo: solo ?? this.solo,
+    mutedTracks: mutedTracks ?? this.mutedTracks,
+    soloTracks: soloTracks ?? this.soloTracks,
     repeat: repeat ?? this.repeat,
     loopA: identical(loopA, _keep) ? this.loopA : loopA as double?,
     loopB: identical(loopB, _keep) ? this.loopB : loopB as double?,
@@ -115,6 +126,8 @@ class SongSettings {
     tempo: tempo,
     mutedChannels: muted,
     soloChannels: solo,
+    mutedTracks: mutedTracks,
+    soloTracks: soloTracks,
     pitchBend: pitchBend,
     velocity: velocity,
     // No single note is ever moved or dropped for the range: every note
@@ -139,6 +152,8 @@ class SongSettings {
     'tempo': tempo,
     'muted': muted.toList()..sort(),
     'solo': solo.toList()..sort(),
+    if (mutedTracks.isNotEmpty) 'mutedTracks': mutedTracks.toList()..sort(),
+    if (soloTracks.isNotEmpty) 'soloTracks': soloTracks.toList()..sort(),
     'repeat': repeat.name,
     if (loopA != null) 'loopA': loopA,
     if (loopB != null) 'loopB': loopB,
@@ -148,6 +163,9 @@ class SongSettings {
   factory SongSettings.fromJson(Map<String, Object?> j) {
     Set<int> channels(Object? v) => v is List
         ? v.whereType<int>().where((c) => c >= 0 && c < 16).toSet()
+        : const {};
+    Set<int> tracks(Object? v) => v is List
+        ? v.whereType<int>().where((t) => t >= 0 && t < 65536).toSet()
         : const {};
     Map<int, int> perChannel(Object? v, int lo, int hi) {
       if (v is! Map) return const {};
@@ -201,6 +219,8 @@ class SongSettings {
           : 1.0,
       muted: j.containsKey('muted') ? channels(j['muted']) : const {9},
       solo: channels(j['solo']),
+      mutedTracks: tracks(j['mutedTracks']),
+      soloTracks: tracks(j['soloTracks']),
       repeat: RepeatMode.values.firstWhere(
         (r) => r.name == j['repeat'],
         orElse: () => RepeatMode.off,

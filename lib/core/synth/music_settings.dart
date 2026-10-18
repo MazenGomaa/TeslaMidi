@@ -37,12 +37,18 @@ enum RangeMode {
 
 class MusicSettings {
   static const int minPolyphony = 1;
-  static const int maxPolyphony = 4;
+  static const int maxPolyphony = 16;
+
+  /// "All" voices (user 2026-10-18): every held note gets a voice, up to
+  /// this cap. The cap only keeps a file with stuck or pedal-smeared notes
+  /// from slowing the renderer; the safety engine limits the merged stream
+  /// whatever the voice count.
+  static const int allVoices = maxPolyphony;
   static const int maxTranspose = 36;
   static const double minTempo = 0.5;
   static const double maxTempo = 2.0;
 
-  /// Voices, 1–4.
+  /// Voices, 1–16 ([allVoices] = "All").
   final int polyphony;
   final VoicePriority priority;
 
@@ -60,6 +66,14 @@ class MusicSettings {
 
   /// Solo channels. When not empty, only these play (mutes are ignored).
   final Set<int> soloChannels;
+
+  /// Muted tracks (file track index, 0-based), like [mutedChannels]
+  /// (user 2026-10-18: MIDI Clef-style mute per part). Files only: live
+  /// MIDI has no tracks.
+  final Set<int> mutedTracks;
+
+  /// Solo tracks. When not empty, only these play (track mutes ignored).
+  final Set<int> soloTracks;
 
   /// Playback speed, 0.5–2.0 (50–200 %). Changes timing, not pitch.
   final double tempo;
@@ -96,6 +110,8 @@ class MusicSettings {
     this.pitchBend = true,
     this.mutedChannels = const {9},
     this.soloChannels = const {},
+    this.mutedTracks = const {},
+    this.soloTracks = const {},
     this.tempo = 1.0,
     this.velocity = VelocityMode.ignore,
     this.melodyFocus = false,
@@ -117,6 +133,8 @@ class MusicSettings {
     bool? pitchBend,
     Set<int>? mutedChannels,
     Set<int>? soloChannels,
+    Set<int>? mutedTracks,
+    Set<int>? soloTracks,
     double? tempo,
     VelocityMode? velocity,
     bool? melodyFocus,
@@ -133,6 +151,8 @@ class MusicSettings {
     pitchBend: pitchBend ?? this.pitchBend,
     mutedChannels: mutedChannels ?? this.mutedChannels,
     soloChannels: soloChannels ?? this.soloChannels,
+    mutedTracks: mutedTracks ?? this.mutedTracks,
+    soloTracks: soloTracks ?? this.soloTracks,
     tempo: tempo ?? this.tempo,
     velocity: velocity ?? this.velocity,
     melodyFocus: melodyFocus ?? this.melodyFocus,
@@ -153,6 +173,15 @@ class MusicSettings {
   bool audible(int channel) => soloChannels.isEmpty
       ? !mutedChannels.contains(channel)
       : soloChannels.contains(channel);
+
+  /// Whether [track] plays: solo wins over mute.
+  bool trackAudible(int track) => soloTracks.isEmpty
+      ? !mutedTracks.contains(track)
+      : soloTracks.contains(track);
+
+  /// Whether a note on [channel] from [track] plays: both must be audible.
+  bool noteAudible(int channel, int track) =>
+      audible(channel) && trackAudible(track);
 }
 
 const Object _keep = Object();

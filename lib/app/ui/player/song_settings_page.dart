@@ -141,6 +141,19 @@ class SongSettingsPage extends StatelessWidget {
                 _ChannelCard(info: c, settings: s, onChanged: set),
                 const SizedBox(height: 6),
               ],
+              if (player.tracks.length >= 2) ...[
+                section('Tracks'),
+                Text(
+                  'Mute or solo one part of the file. A note plays only if '
+                  'its channel and its track both play.',
+                  style: t.bodySmall,
+                ),
+                const SizedBox(height: 6),
+                for (final tr in player.tracks) ...[
+                  _TrackCard(info: tr, settings: s, onChanged: set),
+                  const SizedBox(height: 6),
+                ],
+              ],
               section('Sound'),
               SwitchListTile(
                 key: const Key('pitchBend'),
@@ -381,6 +394,90 @@ class _ChannelCard extends StatelessWidget {
                   ),
                 ),
               ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TrackCard extends StatelessWidget {
+  final TrackInfo info;
+  final SongSettings settings;
+  final ValueChanged<SongSettings> onChanged;
+
+  const _TrackCard({
+    required this.info,
+    required this.settings,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final tr = info.track;
+    final s = settings;
+    final muted = s.mutedTracks.contains(tr);
+    final solo = s.soloTracks.contains(tr);
+    Set<int> toggled(Set<int> set, bool on) =>
+        on ? {...set, tr} : ({...set}..remove(tr));
+    Widget toggle(String label, bool on, Key key, VoidCallback tap) => SizedBox(
+      height: 32,
+      child: OutlinedButton(
+        key: key,
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size(44, 32),
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          backgroundColor: on ? Tokens.legend : null,
+          foregroundColor: on ? Tokens.panel : Tokens.legend,
+        ),
+        onPressed: tap,
+        child: Text(label),
+      ),
+    );
+    final small = Theme.of(context).textTheme.bodySmall;
+    return Card(
+      key: Key('track$tr'),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(10, 8, 6, 8),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    info.label,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  Text(
+                    '${info.noteCount} notes, '
+                    '${noteName(info.lowestNote)}–'
+                    '${noteName(info.highestNote)}, ch '
+                    '${info.channels.map((c) => c + 1).join(', ')}',
+                    style: small,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
+            toggle(
+              'Mute',
+              muted,
+              Key('trackMute$tr'),
+              () => onChanged(
+                s.copyWith(mutedTracks: toggled(s.mutedTracks, !muted)),
+              ),
+            ),
+            const SizedBox(width: 4),
+            toggle(
+              'Solo',
+              solo,
+              Key('trackSolo$tr'),
+              () => onChanged(
+                s.copyWith(soloTracks: toggled(s.soloTracks, !solo)),
+              ),
             ),
           ],
         ),

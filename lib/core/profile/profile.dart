@@ -66,6 +66,13 @@ class Profile {
     return (settings: gap.settings, notes: [...clamped.notes, ...gap.notes]);
   }
 
+  /// "1 voice", "2 voices", "All voices".
+  String get voicesLabel => switch (music.polyphony) {
+    1 => '1 voice',
+    MusicSettings.allVoices => 'All voices',
+    final n => '$n voices',
+  };
+
   /// Informational, non-blocking (safety-engine.md §3).
   String? get thinningNote {
     if (music.maxFrequency * music.polyphony > safety.maxBps) {
@@ -74,7 +81,7 @@ class Profile {
     return null;
   }
 
-  /// Whether this profile can run now: pulse train with 1–4 voices (M2a).
+  /// Whether this profile can run now: pulse train with 1–16 voices.
   /// The square test waveform needs M4.
   bool get supportedNow => mode == ProfileMode.pulseTrain;
 }

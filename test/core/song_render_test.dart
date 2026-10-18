@@ -38,6 +38,7 @@ void main() {
         'KB0032 DRSSTC duet',
         'KB0032 DRSSTC, RP1 at minimum',
         'KB0032 DRSSTC duet, RP1 at minimum',
+        'All Voices',
         'Square test',
       ]);
       // RP1 fully down (user's scope, 2026-10-15): same 5 % duty.
@@ -135,7 +136,8 @@ void main() {
       for (final p in builtInProfiles) {
         expect(p.builtIn, isTrue);
         expect(p.safety.allowance, SafetySettings.defaultAllowance);
-        if (!p.name.startsWith('KB0032')) {
+        // The KB0032 limits (All Voices uses the RP1-minimum ones).
+        if (!p.name.startsWith('KB0032') && p.name != 'All Voices') {
           expect(p.safety.minGap, SafetySettings.defaultMinGap);
         }
         expect(p.effectiveSafety().notes, isEmpty, reason: p.name);
@@ -167,6 +169,7 @@ void main() {
         'KB0032 DRSSTC duet',
         'KB0032 DRSSTC, RP1 at minimum',
         'KB0032 DRSSTC duet, RP1 at minimum',
+        'All Voices',
       ]);
     });
   });

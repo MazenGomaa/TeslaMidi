@@ -74,6 +74,63 @@ List<ChannelInfo> channelSummaries(MidiSong song) {
   ];
 }
 
+/// One file track that has notes (song settings → Tracks, user
+/// 2026-10-18: MIDI Clef-style mute per part).
+class TrackInfo {
+  /// 0-based track index in the file.
+  final int track;
+  final String? name;
+  final int noteCount;
+  final int lowestNote;
+  final int highestNote;
+
+  /// 0-based channels the track's notes use, ascending.
+  final List<int> channels;
+
+  const TrackInfo({
+    required this.track,
+    this.name,
+    required this.noteCount,
+    required this.lowestNote,
+    required this.highestNote,
+    required this.channels,
+  });
+
+  /// Track name, else "Track n" (1-based).
+  String get label {
+    final t = name?.trim();
+    return t != null && t.isNotEmpty ? t : 'Track ${track + 1}';
+  }
+}
+
+/// One entry per track that has notes, ascending by track.
+List<TrackInfo> trackSummaries(MidiSong song) {
+  final byTrack = <int, List<NoteSpan>>{};
+  for (final n in song.notes) {
+    (byTrack[n.track] ??= []).add(n);
+  }
+  final tracks = byTrack.keys.toList()..sort();
+  return [
+    for (final tr in tracks)
+      () {
+        final notes = byTrack[tr]!;
+        var lo = 127, hi = 0;
+        for (final n in notes) {
+          if (n.note < lo) lo = n.note;
+          if (n.note > hi) hi = n.note;
+        }
+        return TrackInfo(
+          track: tr,
+          name: tr < song.trackNames.length ? song.trackNames[tr] : null,
+          noteCount: notes.length,
+          lowestNote: lo,
+          highestNote: hi,
+          channels: (notes.map((n) => n.channel).toSet().toList()..sort()),
+        );
+      }(),
+  ];
+}
+
 const _names = [
   'C',
   'C#',
