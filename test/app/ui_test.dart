@@ -287,6 +287,9 @@ void main() {
           )
           .first,
     );
+    // Mid-screen, clear of the safety rail at the bottom.
+    await Scrollable.ensureVisible(tester.element(help), alignment: 0.5);
+    await tester.pumpAndSettle();
     await tester.tap(help);
     await tester.pumpAndSettle();
     expect(find.text(requiredSafetyText), findsOneWidget);
