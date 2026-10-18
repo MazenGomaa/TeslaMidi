@@ -272,6 +272,26 @@ void main() {
     },
   );
 
+  testWidgets('drag the note display to seek', (tester) async {
+    final (_, files) = await pumpApp(tester);
+    final tune = builtInTunes.firstWhere((t) => t.id == 'melody_bass');
+    files.next = PickedFile(tune.fileName, tune.bytes);
+    await tester.tap(find.byKey(const Key('open')));
+    await settle(tester);
+    expect(find.text('0:00'), findsWidgets);
+    final drag = find.byKey(const Key('scopeDrag'));
+    final gesture = await tester.startGesture(tester.getCenter(drag));
+    await gesture.moveBy(const Offset(-30, 0));
+    await gesture.moveBy(const Offset(-120, 0));
+    await tester.pump();
+    expect(find.byKey(const Key('scrubTime')), findsOneWidget);
+    await gesture.up();
+    await settle(tester);
+    expect(find.byKey(const Key('scrubTime')), findsNothing);
+    expect(find.text('0:00'), findsNothing); // moved forward
+    await unmount(tester);
+  });
+
   testWidgets('help shows the required safety text', (tester) async {
     await pumpApp(tester);
     await tester.tap(find.byKey(const Key('tabSettings')));

@@ -449,6 +449,48 @@ class PlayerController extends ChangeNotifier {
     }
   }
 
+  // ---- drag the note display to seek (user 2026-10-18) ----
+
+  bool _scrubResume = false;
+
+  /// True while the user drags the note display.
+  bool scrubbing = false;
+
+  /// Starts a drag: output stops at once (exact zero); playback resumes on
+  /// release if it was playing.
+  Future<void> beginScrub() async {
+    if (_pass == null || state == PlayerState.loading) return;
+    _scrubResume = state == PlayerState.playing;
+    if (_scrubResume) {
+      await _endSegment();
+      state = PlayerState.paused;
+    }
+    scrubbing = true;
+    notifyListeners();
+  }
+
+  /// Moves the play position while dragging (no output).
+  void scrubTo(double seconds) {
+    if (!scrubbing) return;
+    position = seconds.clamp(0.0, duration).toDouble();
+    notifyListeners();
+  }
+
+  /// Release: snaps to the nearest voiced note start ([snapToNote]) and
+  /// resumes if it was playing (lead-in silence, full buckets).
+  Future<void> endScrub() async {
+    if (!scrubbing) return;
+    scrubbing = false;
+    position = snapToNote(segments, position);
+    if (_scrubResume && arm.armed) {
+      _scrubResume = false;
+      await play();
+    } else {
+      _scrubResume = false;
+      notifyListeners();
+    }
+  }
+
   /// Jumps by [delta] seconds (±10 s buttons).
   Future<void> skip(double delta) => seek(position + delta);
 
@@ -765,4 +807,24 @@ class PlayerController extends ChangeNotifier {
     unawaited(_eventSub.cancel());
     super.dispose();
   }
+}
+
+/// The start of the voiced note nearest to [t] (within [maxDistance]
+/// seconds), else [t]. Snapping to a segment start means playing starts on
+/// a note that actually sounds.
+double snapToNote(
+  List<VoiceSegment> segments,
+  double t, {
+  double maxDistance = 1.0,
+}) {
+  var best = t;
+  var bestD = maxDistance;
+  for (final s in segments) {
+    final d = (s.start - t).abs();
+    if (d < bestD) {
+      bestD = d;
+      best = s.start;
+    }
+  }
+  return best;
 }

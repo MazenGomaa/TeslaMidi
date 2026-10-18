@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tesla_midi/app/output/arm_controller.dart';
 import 'package:tesla_midi/app/output/audio_output.dart';
 import 'package:tesla_midi/app/player/player_controller.dart';
+import 'package:tesla_midi/core/tunes/builtin_tunes.dart';
+import 'package:tesla_midi/core/synth/burst_generator.dart';
 import 'package:tesla_midi/core/safety/safety_engine.dart' show Verdict;
 import 'package:tesla_midi/core/song_settings.dart';
 import 'package:tesla_midi/core/render/pulse_renderer.dart';
@@ -164,6 +166,10 @@ Uint8List twoSecondSong() => smf(
 
 Future<T> inline<T>(T Function() f) async => f();
 
+/// Eight bars with many note starts (for seeking).
+Uint8List melodyBass() =>
+    builtInTunes.firstWhere((t) => t.id == 'melody_bass').bytes;
+
 void main() {
   late FakeOutput out;
   late ArmController arm;
@@ -243,6 +249,38 @@ void main() {
       expect(player.soundStarted, isTrue);
     },
   );
+
+  test(
+    'drag to seek: silence while dragging, snap to a note, resume',
+    () async {
+      out.aheadLimit = 4800;
+      await player.load('song.mid', melodyBass());
+      await arm.arm();
+      await player.play();
+      await pumpEventQueue();
+      await player.beginScrub();
+      expect(out.running, isFalse); // exact zero while dragging
+      expect(player.scrubbing, isTrue);
+      player.scrubTo(1.37);
+      expect(player.position, 1.37);
+      await player.endScrub();
+      // Snapped to the start of a voiced note, and playing again.
+      expect(player.segments.map((s) => s.start), contains(player.position));
+      expect((player.position - 1.37).abs(), lessThan(1.0));
+      expect(player.state, PlayerState.playing);
+      expect(out.running, isTrue);
+    },
+  );
+
+  test('snapToNote: nearest note start within 1 s, else unchanged', () {
+    const segs = [
+      VoiceSegment(60, 0, 0.5, 1.0, 261.6),
+      VoiceSegment(62, 0, 2.0, 2.5, 293.7),
+    ];
+    expect(snapToNote(segs, 0.7), 0.5);
+    expect(snapToNote(segs, 1.6), 2.0);
+    expect(snapToNote(segs, 9.0), 9.0);
+  });
 
   test('Stop: output stops at once, position resets, disarms (Q-S6)', () async {
     await player.load('song.mid', twoSecondSong());

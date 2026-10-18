@@ -34,6 +34,15 @@ class ScopeDisplay extends StatefulWidget {
   /// Seconds shown across the width.
   final double window;
 
+  /// Drag to seek (user 2026-10-18): start, the new position while
+  /// dragging, release. Null: the display is not draggable.
+  final VoidCallback? onScrubStart;
+  final ValueChanged<double>? onScrub;
+  final VoidCallback? onScrubEnd;
+
+  /// True while the user drags (shows the time at the play-head).
+  final bool scrubbing;
+
   const ScopeDisplay({
     super.key,
     required this.song,
@@ -45,6 +54,10 @@ class ScopeDisplay extends StatefulWidget {
     required this.audible,
     this.shownNote = _asWritten,
     this.window = 6,
+    this.onScrubStart,
+    this.onScrub,
+    this.onScrubEnd,
+    this.scrubbing = false,
   });
 
   static int _asWritten(int channel, int note) => note;
@@ -101,6 +114,9 @@ class _ScopeDisplayState extends State<ScopeDisplay>
     return widget.position + math.min(dt, 0.25);
   }
 
+  double? _dragFrom; // position when the drag started
+  double _dragDx = 0;
+
   @override
   Widget build(BuildContext context) {
     final pos = _shown;
@@ -108,6 +124,46 @@ class _ScopeDisplayState extends State<ScopeDisplay>
       for (final s in widget.segments)
         if (s.start <= pos && pos < s.end) s,
     ];
+    final draggable = widget.onScrub != null && widget.song != null;
+    return LayoutBuilder(
+      builder: (context, c) => GestureDetector(
+        key: const Key('scopeDrag'),
+        behavior: HitTestBehavior.opaque,
+        onHorizontalDragStart: !draggable
+            ? null
+            : (_) {
+                _dragFrom = widget.position;
+                _dragDx = 0;
+                widget.onScrubStart?.call();
+              },
+        onHorizontalDragUpdate: !draggable
+            ? null
+            : (d) {
+                _dragDx += d.delta.dx;
+                // Dragging the notes left moves forward in the song.
+                final t =
+                    (_dragFrom ?? widget.position) -
+                    _dragDx / c.maxWidth * widget.window;
+                widget.onScrub?.call(t);
+              },
+        onHorizontalDragEnd: !draggable
+            ? null
+            : (_) {
+                _dragFrom = null;
+                widget.onScrubEnd?.call();
+              },
+        onHorizontalDragCancel: !draggable
+            ? null
+            : () {
+                _dragFrom = null;
+                widget.onScrubEnd?.call();
+              },
+        child: _body(pos, current),
+      ),
+    );
+  }
+
+  Widget _body(double pos, List<VoiceSegment> current) {
     return Container(
       decoration: BoxDecoration(
         color: Tokens.display,
@@ -133,6 +189,21 @@ class _ScopeDisplayState extends State<ScopeDisplay>
             ),
           ),
           Positioned(left: 8, top: 6, child: _Readout(current: current)),
+          if (widget.scrubbing)
+            Positioned(
+              right: 8,
+              top: 6,
+              child: Text(
+                _clock(pos),
+                key: const Key('scrubTime'),
+                style: const TextStyle(
+                  color: Tokens.traceCyan,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: tabular,
+                ),
+              ),
+            ),
           if (widget.song == null)
             const Center(
               child: Text(
@@ -336,4 +407,10 @@ class _RollPainter extends CustomPainter {
       old.graph != graph ||
       old.tempo != tempo ||
       old.shownNote != shownNote;
+}
+
+String _clock(double s) {
+  final m = s ~/ 60;
+  final sec = s - m * 60;
+  return '$m:${sec.toStringAsFixed(1).padLeft(4, '0')}';
 }
