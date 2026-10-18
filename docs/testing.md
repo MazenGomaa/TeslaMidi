@@ -35,7 +35,8 @@
 - Release merged manifest contains no `android.permission.INTERNET` (script or CI step; documented in `CLAUDE.md`).
 
 - **Live mode (M3):** live output equals the file path sample for sample for the same notes; first 0.5 s exact zero; limits hold; sustain; profile change carries the safety state; MIDI byte parser (running status, real-time bytes, SysEx). App: Arm needed, low-latency start, player and live exclusive, focus loss / notification Stop disarm.
-- **Developer tools (M4):** test signals and test waveforms go through the safety engine (a dropped cycle stays exact zero; cycles drawn = accepted events); WAV header; event log; forced sample rate.
+- **Tools (M4):** WAV header; event log; forced sample rate.
+- **Generator (M6):** exact frequency (anchor + count), first 0.5 s exact zero, no double pulse on a frequency change, tone off / silence give exact zero, shots, time and count gate, sweep end points, vibrato bounds, second tone merges and the BPS/gap invariants hold, settings clamp to the hard ranges and the gap rule, a shorter pulse after a change never starts inside a longer one, lobe off (+A then zero), pass-through width and blockers, waveform mode (±A only, dropped cycles zero, one voice), JSON and preset round-trip, scope. App: Arm needed, low latency, blockers stop a start, settings and presets saved, generator / live / player exclusive, Shot, focus loss, copy from a profile. UI: Generator tab start/stop and all settings tabs, fits 360 dp without overflow, no hidden options (7 taps do nothing), sample rate in Settings shows the warning strip.
 
 ## 2. Golden tests
 Rendered stats (pulse counts, drops by reason) for each built-in tune × each built-in profile. Stored as a checked-in file; a change must be reviewed, not just regenerated.

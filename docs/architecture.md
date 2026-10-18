@@ -41,7 +41,7 @@ WAV export uses the same two passes, written to a file.
 ## 5. Future mode (off, documented only)
 A hardware change to the interrupter (AND of the comparator output and the 555 output) would let the app's pulse width set the on-time with the knob as a ceiling. That allows real loudness per note (velocity), envelopes (attack/release on on-time), and per-note on-time scaling (shorter on-time for high notes to hold duty).
 
-Design the event's pulse-width field so it can come from a function of (note, velocity, envelope), but expose it only through pass-through in developer options until the hardware exists. Milestone M5.
+Design the event's pulse-width field so it can come from a function of (note, velocity, envelope), but expose it only through pass-through in the Generator until the hardware exists (M6 built the generator part). Milestone M5.
 
 ## 6. Android specifics
 - **minSdk 26** (chosen in M1).

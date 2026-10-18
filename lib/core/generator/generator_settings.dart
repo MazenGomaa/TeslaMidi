@@ -1,4 +1,4 @@
-/// Generator settings (M6, screens.md §5): everything the Generator tab can
+/// Generator settings (M6, screens.md §8): everything the Generator tab can
 /// set, immutable, clamped to its ranges, saved as JSON. The safety limits
 /// are clamped to the hard ranges of safety-engine.md §1 like a profile's.
 library;

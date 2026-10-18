@@ -5,7 +5,7 @@ Background for the developer. Read before writing audio code.
 ## Interrupter basics
 A DRSSTC/SSTC runs its power bridge in short **bursts**. The **interrupter** decides when each burst starts and how long it lasts. The **burst rate is the pitch** you hear. The interrupter sends this on/off signal to the driver over an optical fiber.
 
-Audio-input interrupters come in two kinds. The app must work correctly with **A** and supports **B** only through developer options.
+Audio-input interrupters come in two kinds. The app must work correctly with **A** and supports **B** only in the Generator (pass-through, M6).
 
 ## A. Fixed-burst (default assumption)
 Example: the source project's kit interrupter (KB003 kit), confirmed from the schematic.
@@ -23,7 +23,7 @@ Consequences:
 - **Duty = bursts per second × on-time.** High duty overheats or destroys the power transistors. The example interrupter has **no duty limit** of its own.
 
 ## B. Pass-through
-The coil runs **while** the audio is above the threshold, so the app's pulse width **is** the on-time. It must be capped by the app (`safety-engine.md`, `music-and-profiles.md` → Developer options).
+The coil runs **while** the audio is above the threshold, so the app's pulse width **is** the on-time. It must be capped by the app (`safety-engine.md`, `music-and-profiles.md` §4).
 
 Over Bluetooth, lossy codecs smear pulse width, so on-time is not accurate, and widths below ≈ 100 µs may not survive at all. Pass-through should use the **wired** path. The app warns when pass-through is selected with Bluetooth output or an on-time below 100 µs.
 
@@ -38,4 +38,4 @@ Over Bluetooth, lossy codecs smear pulse width, so on-time is not accurate, and 
 This app plays no audio other than what the user loaded, needs no network, and has no ads.
 
 ## Audience
-The app must work for **any** coil owner. Most have no scope and do not know their on-time, so the normal UI works in **pulses per second (BPS)**; on-time is a developer option.
+The app must work for **any** coil owner. Most have no scope and do not know their on-time, so the normal UI works in **pulses per second (BPS)**; on-time is an advanced setting (profile editor → Advanced).

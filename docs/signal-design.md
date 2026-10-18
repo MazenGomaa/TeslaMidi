@@ -16,7 +16,7 @@ The most important doc. Read `hardware.md` first.
 - Each event carries: time (seconds, fractional), source voice/note, velocity, and a pulse-width field. In fixed-burst mode the width is the profile's W; the field exists so the future mode (`architecture.md` §5) can supply a width per (note, velocity, envelope).
 
 ## 3. Pulse shape
-Default numbers are in the table; W, lobe ratio and ramp are developer options.
+Default numbers are in the table; W, lobe ratio and ramp are in the profile editor (Advanced) and the Generator.
 
 ```
  +A ┌──────┐
@@ -56,7 +56,7 @@ After quantising to samples, correct the hold samples so that the **sum of the p
 
 **Silence is exact digital zero.** No dither, no noise, no fade tails.
 
-W is **not** the coil's on-time in fixed-burst mode. Pass-through mode uses the pulse width as on-time (`music-and-profiles.md` → Developer options).
+W is **not** the coil's on-time in fixed-burst mode. Pass-through mode (Generator only) uses the pulse width as on-time (`music-and-profiles.md` §4).
 
 ## 3a. Output polarity
 Some receivers invert the signal (device test 1: a test phone + Bluetooth receiver showed the pulse going **down** first). The coil fires on **upward** crossings, so the pulse must arrive at the interrupter going **up** first.
@@ -71,7 +71,7 @@ Some receivers invert the signal (device test 1: a test phone + Bluetooth receiv
 - Bluetooth stacks may still resample internally (UNVERIFIED); that's covered by device test 1 (`testing.md`).
 
 ## 5. Test waveforms
-Square, sawtooth, triangle and sine at the note frequency, **one voice only**, for comparison and troubleshooting. They still go through the safety engine: **each cycle is one event**, and a dropped event renders that cycle as exact zero. The waveforms are symmetric around zero (no DC).
+Square, sawtooth, triangle and sine, **one voice only**, for comparison and troubleshooting. Since M6 they live in the **Generator** (waveform mode; the player no longer has them). They still go through the safety engine: **each cycle is one event**, and a dropped event renders that cycle as exact zero. The waveforms are symmetric around zero (no DC), except a square with a high part other than 50 % (Generator setting), which has DC like any asymmetric wave.
 
 Expected results, to explain in the help screen:
 - **Square:** works (one fast crossing per cycle).

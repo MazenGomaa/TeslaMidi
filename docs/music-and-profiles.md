@@ -1,4 +1,4 @@
-# Music settings, profiles and developer options
+# Music settings, profiles and the generator
 
 ## 1. Music settings (normal UI, saved in profiles)
 - **Polyphony:** 1–4 voices (default 1). Test-waveform mode is always 1.
@@ -49,23 +49,19 @@ Help text: start with **Bring-up** and the interrupter's on-time knob **low**; r
 - JSON schema 1: `schema`, `name`, `note`, `music` {voices, priority, minHz, maxHz, outOfRange, pitchBend, velocity}, `safety` {maxBps, allowanceMs, minGapMs, maxDutyPercent, onTimeUs?}, `pulse` {amplitude, widthUs, lobeRatio, rampUs}. Transpose, tempo, mutes/solos and loop are per song, not in profiles.
 - Per song (keyed by file hash): profile used, channel mutes/solos, transpose, tempo, loop. Restored when the song is opened again.
 
-## 4. Developer options
-Hidden screen, unlocked by tapping the version number 7 times (Android convention). A warning banner shows on every screen while any dev option differs from its default.
+## 4. Advanced settings and the Generator (M6, user 2026-10-18)
+There are no hidden developer options any more: the 7-tap unlock was removed and everything is always available.
 
-- **On-time (µs):** unset by default. When set:
-  - duty % shows next to BPS everywhere;
-  - the Max duty rule turns on (`safety-engine.md`), and the UI shows the effective limit;
-  - velocity → on-time is allowed in pass-through mode.
-- **Max duty %:** 0.5–10, default 5.
-- **Interrupter type:** fixed-burst (default) / pass-through.
-  - Pass-through uses the pulse width as on-time. It requires On-time to be set; On-time becomes the maximum width, with velocity scaling between 20 % and 100 % of it.
-  - Warn when pass-through is used with Bluetooth output, or with an on-time below 100 µs (`hardware.md` §B).
-- **Pulse shape:** W, lobe ratio k, ramp R (`signal-design.md` §3). Negative lobe on/off; "off" shows a strong warning (DC on an AC-coupled input).
-- **Sample rate:** native (default) / force 44.1 kHz / force 48 kHz.
-- **Test signals** (all through the safety engine):
-  - single pulse every 1 s;
-  - fixed-rate pulse train (rate picker);
-  - tone sweep.
-- **Raw event log:** last 200 accepted/dropped pulses with time and reason.
+- **Profile editor → Advanced** (collapsed unless used): **On-time (µs)**, unset by default. When set: duty % shows next to BPS everywhere; the Max duty rule turns on (`safety-engine.md`) and the UI shows the effective limit. **Max duty %** 0.5–10, default 5. **Pulse shape** W, k, R (`signal-design.md` §3).
+- **Settings → Output → Sample rate:** Device (default) / 44.1 kHz / 48 kHz. A forced rate shows the warning strip on every screen.
+- **Generator tab** (`screens.md` §8), all through the safety engine, settings saved:
+  - Pulse train: frequency 0.1–5000 Hz; gate (on/off by time, or N pulses then a pause); sweep (end, 0.1–600 s, lin/log, once/repeat); vibrato (0–24 semitones, 0.1–50 Hz); a second tone merged into the same event stream; Shot (1–100 pulses at the tone period).
+  - Waveform mode: sine / square / triangle / saw, square high part 5–95 %; one cycle per accepted event, a dropped cycle is exact zero (`signal-design.md` §5 exception, one voice only).
+  - Limits: Max BPS, allowance, gap, on-time, Max duty, **clamped to the hard ranges** (user answer 2026-10-18: option a); the gap rule (≥ pulse length + 50 µs) applies as in profiles. "From profile" copies a profile's limits and shape.
+  - **Interrupter type pass-through** (off by default): the pulse width is the on-time = on-time × width % (20–100 %), so it needs the on-time set; it also needs "Polarity checked on the scope" (with the wrong polarity the on-time would be H + R). Warnings: use the wired output (Bluetooth smears the width), and widths below 100 µs may not pass a codec at all (`hardware.md` §B). Widths go down to 10 µs here. Pulse mode only. UNVERIFIED on hardware: needs a pass-through interrupter (M5 hardware change).
+  - **Negative lobe off** (off by default): a plain +A rectangle of width W. Not DC-free: on an AC-coupled input the level drifts and the comparator may misfire. Shown as a warning while on. UNVERIFIED on hardware.
+  - Presets: built-ins + the user's own.
+- **Raw event log:** last 200 accepted/dropped pulses with time and reason (Generator → Log).
+- The player's old test-waveform override and test-signal loading were removed (they belong in the generator now).
 
-Example for the dev-options help (the source project's coil, not a default): fixed-burst interrupter, on-time ≈ 150–180 µs (calculated), stable on "square-wave MIDI" for 2 min, no hardware duty limit yet.
+Example for the help text (the source project's coil, not a default): fixed-burst interrupter, on-time ≈ 150–180 µs (calculated), stable on "square-wave MIDI" for 2 min, no hardware duty limit yet.

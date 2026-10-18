@@ -83,8 +83,9 @@ Left-aligned legends, right-aligned numbers. Every screen has the same skeleton:
 - **Library:** "Open a MIDI file" as the main button; recent files (name, length, last profile); built-in tunes; device-test files.
 - **Live (M3):** input device picker, 2-octave scrollable keyboard drawn like keys on a panel, Sustain, the same display and meter as the Player, and a note that Bluetooth adds delay.
 - **Profiles:** two groups, Built-in (read-only, "Duplicate") and Yours ("Edit", "Delete"); each row shows voices, Max BPS and note range in plain words ("1 voice, 400 BPS, 65–392 Hz"). "Add profile", "Import", "Export".
-- **Profile editor:** fields grouped as Music, Safety, Pulse. Each safety field shows its hard range under it. Errors sit under their field and block Save ("Minimum gap must be at least 0.5 ms for this pulse."). Informational thinning note; one-time notice above 800 BPS. Buttons: "Save profile", "Cancel".
-- **More:** Output (polarity with the rule "the pulse must reach the interrupter going up first", volume warning level as % of the phone's maximum, sample rate read-only), Help, Export WAV (M4), About (version; 7 taps open developer options, M4).
+- **Profile editor:** fields grouped as Music, Safety, and a collapsed **Advanced** section (on-time, Max duty, pulse shape; open when the profile uses them). Each safety field shows its hard range under it. Errors sit under their field and block Save ("Minimum gap must be at least 0.5 ms for this pulse."). Informational thinning note; one-time notice above 800 BPS. Buttons: "Save profile", "Cancel".
+- **Settings:** Output (polarity with the rule "the pulse must reach the interrupter going up first", volume warning level as % of the phone's maximum, sample rate Device / 44.1 / 48 kHz), Profiles, Help, Export WAV, About (version). No hidden options (M6).
+- **Generator (M6):** the same scope look on top (real output samples, triggered), a big frequency readout, step buttons, Start/Stop + Tone + Shot, then the settings in tabs (`screens.md` §8).
 
 ## 5. The one bold thing: the display
 The scope-style display (piano roll, current note, BPS strip) is where the design spends its boldness; everything around it stays quiet.

@@ -1,6 +1,6 @@
 # Features and screens
 
-**Navigation (2026-10-15):** four tabs: Player, Library, Live, Settings. Everything for one song is in **Song settings** (from the Player); everything else (output, profiles, export, developer options, help, about) is in **Settings**. Player and Live fit one screen without scrolling.
+**Navigation (2026-10-15, Generator added 2026-10-18):** five tabs: Player, Library, Live, Generator, Settings. Everything for one song is in **Song settings** (from the Player); everything else (output incl. sample rate, profiles, export, help, about) is in **Settings**. There are no hidden developer options (removed in M6, user 2026-10-18). Player and Live fit one screen without scrolling; on the Generator only the settings tabs scroll.
 
 The **Stop** button and the **Arm** state are visible on every screen that can produce output. Built as a safety rail that wraps the whole app (`AppFrame`), so it also stays on pushed pages such as Song settings while a song plays.
 
@@ -21,6 +21,8 @@ The **Stop** button and the **Arm** state are visible on every screen that can p
    - Sustain pedal (CC64 from a device, or the on-screen Sustain button, held like a pedal).
    - Live and the player never output at the same time (starting one stops the other).
    - Note when output is Bluetooth: "Bluetooth adds delay; a wired adapter is faster."
+   - **Delay readout** (M6) under the counters: app buffer and, when the phone reports it, the whole path (`AudioTrack.getTimestamp`; whether Bluetooth is included is UNVERIFIED). First result (user, 2026-10-18): ≈ 0.5 s key-to-sound over Bluetooth; wired not measured yet.
+   - Live, the player and the generator never output at the same time.
 4. **Profiles:** list, edit, duplicate, import/export (`music-and-profiles.md`).
 5. **Library**
    - Recent files.
@@ -28,7 +30,12 @@ The **Stop** button and the **Arm** state are visible on every screen that can p
    - Tone sweep.
 6. **Help:** the coil background (`hardware.md`), signal design and safety limits in user language, Bluetooth tips and the required safety text (`signal-design.md` §6, `safety-engine.md` §7), first-run advice (`music-and-profiles.md` §2).
 7. **Export:** rendered pulse audio as WAV (mono 16-bit at the output rate), for playing from any player or checking on a PC. The export uses the current profile, safety settings and polarity. Under More → Export WAV.
-8. **Developer options:** hidden (`music-and-profiles.md` §4). Built: sample rate, test waveforms, test signals (loaded into the player), raw event log (player and live), on-time / Max duty / pulse shape in the profile editor, warning strip on every screen while changed. Not built: interrupter type "pass-through" (needs the M5 hardware change) and "negative lobe off" (puts DC on an AC-coupled input; left out unless the user asks).
+8. **Generator** (M6, user 2026-10-18; `music-and-profiles.md` §4): a function generator for the bench, its own tab, every setting saved.
+   - Top (never scrolls): mode Pulses / Waveform, presets; scope of the real output (1 / 5 / 20 / 100 ms, triggered on the last pulse); frequency (log slider, ÷2 −10 −1 edit +1 +10 ×2); asked rate vs BPS out, counters, delay; Start/Stop, Tone on/off, Shot ×N; blockers and warnings.
+   - Tabs: **Tone** (second tone, vibrato, shot count; waveform shape and square width in waveform mode), **Gate** (off / on-off by time / N pulses then pause), **Sweep** (end, time, log, repeat), **Shape** (preview, A, W, k, R, negative lobe off, pass-through with width % and the polarity check), **Limits** (Max BPS, allowance, gap, on-time, Max duty within the hard ranges, copy from a profile, limits in use), **Log** (raw event log).
+   - Presets: built-ins (the old test signals: single pulse per second, fixed rate, sweep, plus bursts, two tones, vibrato, square wave) and the user's own (save / load / delete).
+   - Same arm rules: needs Arm, 0.5 s of exact zero first, stops and disarms on focus loss, device change, noisy and the notification Stop.
+   - Warning strip on every screen: only for settings that change music output (forced sample rate, a profile with a custom pulse shape).
 
 **Background playback:** a song keeps playing with the screen off, via a foreground service with a media notification that has a Stop action.
 

@@ -1,6 +1,6 @@
 # Safety engine (requirements)
 
-All limits act on **pulse events** before audio is rendered, in every mode: file, live, test waveforms, test signals. No output path bypasses this engine. Changing a default or hard range here needs the user's approval.
+All limits act on **pulse events** before audio is rendered, in every mode: file, live, generator (pulses, waveforms, pass-through, lobe off). No output path bypasses this engine. Changing a default or hard range here needs the user's approval.
 
 ## 1. Limits
 
@@ -9,7 +9,7 @@ All limits act on **pulse events** before audio is rendered, in every mode: file
 | **Max BPS** (average bursts per second) | normal UI | 400 | 10–2000 |
 | **Burst allowance** (token-bucket size, expressed as time at Max BPS) | normal UI | 20 ms | 5–100 ms |
 | **Minimum gap** between burst starts | normal UI | **0.6 ms** | **0.3–20 ms**, and ≥ pulse length P + settle margin S (§2) |
-| Max duty % (only when on-time is set) | dev options | 5 % | 0.5–10 % |
+| Max duty % (only when on-time is set) | profile editor → Advanced; Generator → Limits | 5 % | 0.5–10 % |
 
 Hard ranges are enforced in the core, not only in the UI: values outside them are clamped when a profile is loaded or imported, and the clamp is reported.
 

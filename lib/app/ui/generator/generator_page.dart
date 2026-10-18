@@ -1,4 +1,4 @@
-/// Generator tab (M6, screens.md §5): a function generator for the bench.
+/// Generator tab (M6, screens.md §8): a function generator for the bench.
 /// The top part (scope, frequency, Start/Stop, Shot) never scrolls; the
 /// settings sit in tabs below it. Everything goes through the safety engine.
 library;
