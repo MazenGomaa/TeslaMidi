@@ -276,7 +276,18 @@ void main() {
     await pumpApp(tester);
     await tester.tap(find.byKey(const Key('tabSettings')));
     await tester.pump();
-    await tester.tap(find.byKey(const Key('openHelp')));
+    final help = find.byKey(const Key('openHelp'));
+    await tester.scrollUntilVisible(
+      help,
+      300,
+      scrollable: find
+          .descendant(
+            of: find.byType(SettingsPage),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.tap(help);
     await tester.pumpAndSettle();
     expect(find.text(requiredSafetyText), findsOneWidget);
     await unmount(tester);
