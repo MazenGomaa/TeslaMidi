@@ -7,7 +7,11 @@ The **Stop** button and the **Arm** state are visible on every screen that can p
 1. **Player**
    - Open `.mid` / `.midi` / `.rmi` via the system file picker and the "open with" intent.
    - Title, time, **seek slider** (drag to any position; user request 2026-10-14).
-   - Play / Pause / Stop, **rewind to start** (and ±10 s skip), **Repeat** toggle (whole song; A–B loop in song settings), Arm switch.
+   - Play / Pause / Stop, **⏮** (back to the start if more than 3 s in, else the previous song), ±10 s skip, **⏭** (next song), **Repeat** (Off → Song → All → A–B; All plays the next song of the list at the end, a player setting), Arm switch. Six transport controls fit 360 dp.
+   - **Playlist** (2026-10-18): a song opened from a list (a picked folder, Classics Coil, Classics OG, built-in tunes, test files, Recent) makes that list the playlist; ⏮ / ⏭ wrap round. A single picked file uses a snapshot of Recent.
+   - **Drag the note display to seek** (2026-10-18): output stops while dragging (exact zero), the time shows at the top right, release snaps to the nearest voiced note start (within 1 s) and resumes if it was playing. A tap does nothing.
+   - The note display runs ahead between position updates only once sound has started (not during the lead-in silence); the position is the presentation time (what is heard; Bluetooth part UNVERIFIED).
+   - Line next to the profile chip: short fit state ("As written", "Fits, no shift", "Shift −1 oct", "Shift −3 st (new key)") plus other edits ("Transpose +2 · Tempo 90 % · 2 ch edited · Loop A–B"), up to two lines.
    - **Note view** (user request 2026-10-14): see the MIDI notes. Proposed: a scrolling piano roll of the song with a play-head line, notes coloured by channel, notes actually sent to the coil highlighted vs. muted/dropped ones; plus the currently sounding note name and frequency. Exact form to be confirmed with the user.
    - Every seek, rewind and repeat restart follows the resume rule: 0.5 s exact zero, then the safety engine restarts with full buckets (`architecture.md` §3).
    - Output polarity: Normal / Inverted (`signal-design.md` §3a).
@@ -25,7 +29,9 @@ The **Stop** button and the **Arm** state are visible on every screen that can p
    - Live, the player and the generator never output at the same time.
 4. **Profiles:** list, edit, duplicate, import/export (`music-and-profiles.md`).
 5. **Library**
-   - Recent files.
+   - **Open a folder** (2026-10-18): Android folder picker (read access to that folder only, kept across restarts; no storage permission); its MIDI files (.mid, .midi, .rmi, .kar) by name; refresh and close; a lost grant shows "Pick the folder again".
+   - Recent files, with **Clear** (confirm; the open song, its restore at start and every song's settings stay).
+   - Opening a song while another plays stops it and opens the new one; the Library is only blocked while a file loads.
    - **Classics** (2026-10-18): 19 bundled pieces (17 from the Mutopia Project, Public Domain / CC BY / CC BY-SA, plus own arrangements of Korobeiniki and Jingle Bells). Two buttons per row (user 2026-10-18): **Coil**, the coil version (melody + bass, 65–392 Hz, fits the KB0032 profiles), and **OG**, the original score compiled to MIDI, notes unchanged (Mutopia pieces only). The row itself is not tappable. Row: composer, length, "1 voice" when the coil version is one line, the license when it is not public domain. **Credits** opens the credits page (also in Settings → About).
    - Built-in test tunes, generated or bundled (public domain only): a scale, a melody with bass, a chord progression.
    - Tone sweep.
