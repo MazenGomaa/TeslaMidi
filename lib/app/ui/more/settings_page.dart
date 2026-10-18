@@ -10,6 +10,7 @@ import '../../../core/render/pulse_renderer.dart';
 import '../../output/output_options.dart';
 import '../../output/volume_guard.dart';
 import '../../player/player_controller.dart';
+import 'credits_page.dart';
 import 'help_page.dart';
 
 /// Shown in About; keep in step with pubspec.yaml.
@@ -185,6 +186,16 @@ class SettingsPage extends StatelessWidget {
               Text('About', style: t.titleMedium),
               const SizedBox(height: 4),
               const Text('Tesla MIDI $appVersion', key: Key('version')),
+              ListTile(
+                key: const Key('openCredits'),
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.copyright),
+                title: const Text('Credits'),
+                subtitle: const Text('Bundled music and typeface licenses'),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(builder: (_) => const CreditsPage()),
+                ),
+              ),
               Text(
                 'PCB\'n Chill. No ads, no tracking, no network. '
                 'Typeface: Barlow (SIL Open Font License).',

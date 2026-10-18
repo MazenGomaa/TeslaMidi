@@ -1,10 +1,14 @@
-/// Library (screens.md §5): open a file, recent files, built-in tunes and
-/// bench test files. Opening switches to the Player.
+/// Library (screens.md §5): open a file, recent files, the bundled classics
+/// (coil version or original), built-in tunes and bench test files. Opening
+/// switches to the Player.
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show rootBundle;
 
 import '../../../core/tunes/builtin_tunes.dart';
+import '../../../core/tunes/classics.dart';
+import '../more/credits_page.dart';
 import '../../player/player_controller.dart';
 import '../../storage/recent_files.dart';
 import '../theme.dart';
@@ -93,6 +97,29 @@ class LibraryPage extends StatelessWidget {
                   ),
                 ),
               const SizedBox(height: 20),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text('Classics', style: textTheme.titleMedium),
+                  ),
+                  TextButton(
+                    key: const Key('classicsCredits'),
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const CreditsPage(),
+                      ),
+                    ),
+                    child: const Text('Credits'),
+                  ),
+                ],
+              ),
+              Text(
+                'Tap: the coil version (melody + bass, 65–392 Hz). '
+                'Original: the score as written, every voice.',
+                style: textTheme.bodySmall,
+              ),
+              for (final c in classics) _classic(c),
+              const SizedBox(height: 20),
               Text('Built-in tunes', style: textTheme.titleMedium),
               for (final t in builtInTunes) _tune(t),
               const SizedBox(height: 20),
@@ -109,6 +136,47 @@ class LibraryPage extends StatelessWidget {
     );
   }
 
+  Future<void> _openAsset(String asset, String name) => _open(() async {
+    final data = await rootBundle.load(asset);
+    // Exactly this asset's bytes: the ByteData can be a view into a larger
+    // (cached) buffer.
+    await player.load(
+      name,
+      data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+    );
+  });
+
+  // The Original button sits beside the tile, not in its `trailing`: a
+  // ListTile merges its children's semantics, and a button inside that
+  // merge changing state trips a framework assertion.
+  Widget _classic(Classic c) => Row(
+    children: [
+      Expanded(
+        child: ListTile(
+          key: Key('classic_${c.id}'),
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.library_music, color: Tokens.legendDim),
+          title: Text(c.title),
+          subtitle: Text(
+            '${c.composer} · ${_length(c.seconds)}'
+            '${c.coilVoices == 1 ? ' · 1 voice' : ''}'
+            '${c.needsCredit ? ' · ${c.license}' : ''}',
+          ),
+          enabled: !_blocked,
+          onTap: () => _openAsset(c.coilAsset, '${c.title} (coil).mid'),
+        ),
+      ),
+      if (c.hasOriginal)
+        TextButton(
+          key: Key('original_${c.id}'),
+          onPressed: _blocked
+              ? null
+              : () => _openAsset(c.originalAsset, '${c.title} (original).mid'),
+          child: const Text('Original'),
+        ),
+    ],
+  );
+
   Widget _tune(BuiltInTune t) => ListTile(
     key: Key('tune_${t.id}'),
     contentPadding: EdgeInsets.zero,
@@ -119,6 +187,9 @@ class LibraryPage extends StatelessWidget {
     onTap: () => _open(() => player.load(t.fileName, t.bytes)),
   );
 }
+
+String _length(int seconds) =>
+    '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
 
 String _ago(DateTime t) {
   final d = DateTime.now().difference(t);

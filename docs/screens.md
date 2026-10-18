@@ -26,6 +26,7 @@ The **Stop** button and the **Arm** state are visible on every screen that can p
 4. **Profiles:** list, edit, duplicate, import/export (`music-and-profiles.md`).
 5. **Library**
    - Recent files.
+   - **Classics** (2026-10-18): 19 bundled pieces (17 from the Mutopia Project, Public Domain / CC BY / CC BY-SA, plus own arrangements of Korobeiniki and Jingle Bells). Tap a row: the **coil version** (melody + bass, 65–392 Hz, fits the KB0032 profiles). **Original** button: the score compiled to MIDI, notes unchanged (Mutopia pieces only). Row: composer, length, "1 voice" when the coil version is one line, the license when it is not public domain. **Credits** opens the credits page (also in Settings → About).
    - Built-in test tunes, generated or bundled (public domain only): a scale, a melody with bass, a chord progression.
    - Tone sweep.
 6. **Help:** the coil background (`hardware.md`), signal design and safety limits in user language, Bluetooth tips and the required safety text (`signal-design.md` §6, `safety-engine.md` §7), first-run advice (`music-and-profiles.md` §2).

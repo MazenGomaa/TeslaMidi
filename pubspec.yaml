@@ -57,6 +57,10 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
+  # Bundled classics (tool/library/build_library.py; credits in the app).
+  assets:
+    - assets/library/
+
   # Barlow (SIL OFL 1.1, assets/fonts/OFL.txt), bundled: no network
   # (docs/design.md §3).
   fonts:
