@@ -203,6 +203,25 @@ void main() {
     expect(out.writtenFrames, greaterThan(0));
   });
 
+  test('Disarm while playing: silence and Paused, not stuck "playing" '
+      '(device 2026-10-18)', () async {
+    await player.load('song.mid', twoSecondSong());
+    await arm.arm();
+    await player.play();
+    await pumpEventQueue();
+    expect(player.state, PlayerState.playing);
+    await arm.disarm('Disarmed by you.');
+    await pumpEventQueue();
+    expect(player.state, PlayerState.paused);
+    expect(out.running, isFalse);
+    expect(player.message, 'Disarmed by you.');
+    // Arm again and Play continues.
+    await arm.arm();
+    await player.play();
+    await pumpEventQueue();
+    expect(player.state, PlayerState.playing);
+  });
+
   test('Stop: output stops at once, position resets, disarms (Q-S6)', () async {
     await player.load('song.mid', twoSecondSong());
     await arm.arm();

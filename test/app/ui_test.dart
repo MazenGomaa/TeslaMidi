@@ -230,6 +230,48 @@ void main() {
     },
   );
 
+  testWidgets(
+    'library opens another song while one plays, and after Disarm',
+    semanticsEnabled: false, // bundled assets: see the classics test
+    (tester) async {
+      final (out, _) = await pumpApp(
+        tester,
+        output: FakeOutput()..aheadLimit = 4800,
+      );
+      Future<void> open(String key) async {
+        await tester.tap(find.byKey(const Key('tabLibrary')));
+        await settle(tester);
+        final list = find
+            .descendant(
+              of: find.byType(LibraryPage),
+              matching: find.byType(Scrollable),
+            )
+            .first;
+        final f = find.byKey(Key(key));
+        await tester.scrollUntilVisible(f, 200, scrollable: list);
+        await tester.tap(f);
+        await settle(tester);
+      }
+
+      await open('coil_ode_to_joy');
+      await tester.tap(find.byKey(const Key('arm')));
+      await settle(tester);
+      await tester.tap(find.byKey(const Key('playPause')));
+      await settle(tester);
+      expect(out.running, isTrue);
+      await open('coil_silent_night'); // while playing
+      expect(find.text('Silent Night (coil).mid'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('playPause')));
+      await settle(tester);
+      await tester.tap(find.byKey(const Key('arm'))); // disarm while playing
+      await settle(tester);
+      expect(out.running, isFalse);
+      await open('coil_greensleeves');
+      expect(find.text('Greensleeves (coil).mid'), findsOneWidget);
+      await unmount(tester);
+    },
+  );
+
   testWidgets('help shows the required safety text', (tester) async {
     await pumpApp(tester);
     await tester.tap(find.byKey(const Key('tabSettings')));

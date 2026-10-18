@@ -27,9 +27,9 @@ class LibraryPage extends StatelessWidget {
     this.recent,
   });
 
-  bool get _blocked =>
-      player.state == PlayerState.playing ||
-      player.state == PlayerState.loading;
+  /// Only while a file loads: opening a song while one plays stops it and
+  /// opens the new one (user 2026-10-18).
+  bool get _blocked => player.state == PlayerState.loading;
 
   Future<void> _open(Future<void> Function() load) async {
     await load();
@@ -60,14 +60,6 @@ class LibraryPage extends StatelessWidget {
                   ),
                 ),
               ),
-              if (_blocked)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text(
-                    'Pause the player to open another file.',
-                    style: textTheme.bodySmall,
-                  ),
-                ),
               const SizedBox(height: 20),
               Text('Recent files', style: textTheme.titleMedium),
               if (items.isEmpty)

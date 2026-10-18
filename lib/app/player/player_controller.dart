@@ -59,6 +59,16 @@ class PlayerController extends ChangeNotifier {
     Future<T> Function<T>(T Function() work)? compute,
   }) : _compute = compute ?? _isolateRun {
     _eventSub = output.events.listen(_onOutputEvent);
+    arm.addListener(_followArm);
+  }
+
+  /// Disarm while playing (the rail switch, idle, Stop elsewhere): exact
+  /// zero and Paused at the position, so nothing stays "playing" without
+  /// output (device test 2026-10-18: the Library stayed blocked).
+  void _followArm() {
+    if (!arm.armed && state == PlayerState.playing) {
+      unawaited(_halt(arm.disarmReason ?? 'Disarmed.', disarm: false));
+    }
   }
 
   /// Output polarity for the connected receiver (signal-design.md §3a).
@@ -732,6 +742,7 @@ class PlayerController extends ChangeNotifier {
   void dispose() {
     _session++;
     _poll?.cancel();
+    arm.removeListener(_followArm);
     unawaited(_eventSub.cancel());
     super.dispose();
   }
