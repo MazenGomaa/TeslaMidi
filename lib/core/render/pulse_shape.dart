@@ -64,6 +64,40 @@ class PulseShape {
     return PulseShape._(a, w, k, h, r, requested);
   }
 
+  /// Shortest positive width the generator's pass-through mode may use
+  /// (M6). Below ≈ 100 µs a Bluetooth codec may not pass the pulse at all
+  /// (hardware.md §B); the generator warns about that.
+  static const double minCustomWidth = 10e-6;
+
+  /// Generator only (M6): like the default factory, but the width may go
+  /// down to [minCustomWidth] (pass-through on-time) and [lobe] false gives
+  /// a plain +A rectangle of [width] with no negative lobe ("negative lobe
+  /// off": not DC-free, puts DC on an AC-coupled input).
+  factory PulseShape.custom({
+    double amplitude = defaultAmplitude,
+    double width = defaultWidth,
+    double lobeRatio = defaultLobeRatio,
+    double ramp = defaultRamp,
+    bool lobe = true,
+  }) {
+    double c(double v, double lo, double hi) => v < lo ? lo : (v > hi ? hi : v);
+    final a = c(amplitude, minAmplitude, maxAmplitude);
+    final w = c(width, minCustomWidth, maxWidth);
+    if (!lobe) return PulseShape._(a, w, 0, 0, 0, 0);
+    final k = c(lobeRatio, minLobeRatio, maxLobeRatio);
+    final requested = c(ramp, minRamp, maxRamp);
+    var r = requested;
+    var h = w / k - r / 2;
+    if (h < 0) {
+      h = 0;
+      r = 2 * w / k;
+    }
+    return PulseShape._(a, w, k, h, r, requested);
+  }
+
+  /// False only for "negative lobe off" ([PulseShape.custom] with no lobe).
+  bool get dcFree => lobeRatio > 0;
+
   /// Lobe depth L = k·A.
   double get lobe => lobeRatio * amplitude;
 

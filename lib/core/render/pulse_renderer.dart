@@ -36,7 +36,8 @@ class PulseRenderer {
   /// The first sample therefore holds A × (fraction of that sample after the
   /// edge). Values are rounded to float32 (the output format), then the
   /// residual is moved into the most negative sample so the samples as
-  /// output sum to zero within one float32 rounding step.
+  /// output sum to zero within one float32 rounding step (only for DC-free
+  /// shapes; see [PulseShape.dcFree]).
   /// Returns (first sample index, values).
   (int, Float32List) pulseSamples(double edgeSample) {
     final first = edgeSample.floor();
@@ -51,7 +52,8 @@ class PulseRenderer {
       sum += values[i]; // sum of the float32-rounded values, in double
       if (values[i] < values[minIdx]) minIdx = i;
     }
-    values[minIdx] -= sum;
+    // A lobe-less pulse (generator, "negative lobe off") is not DC-free.
+    if (shape.dcFree) values[minIdx] -= sum;
     return (first, values);
   }
 
