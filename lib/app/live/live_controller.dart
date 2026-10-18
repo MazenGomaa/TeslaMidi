@@ -142,7 +142,12 @@ class LiveController extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    final synth = LiveSynth(profile, rate, polarity: player.polarity);
+    final synth = LiveSynth(
+      profile,
+      rate,
+      polarity: player.polarity,
+      leadIn: player.leadIn,
+    );
     if (pedal) synth.sustain(0, true);
     _synth = synth;
     message = null;

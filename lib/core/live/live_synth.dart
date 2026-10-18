@@ -3,7 +3,8 @@
 /// chunks. Pure Dart, so it is unit-tested like the file path.
 ///
 /// Time is the output sample clock. A message takes effect at the start of
-/// the next chunk. The first [startSilence] seconds are exact zero (every
+/// the next chunk. The first [leadIn] seconds (at least [startSilence]) are
+/// exact zero (every
 /// start begins with silence and full buckets, safety-engine.md §4).
 library;
 
@@ -15,7 +16,7 @@ import '../profile/profile.dart';
 import '../render/pulse_renderer.dart';
 import '../safety/safety_engine.dart';
 import '../safety/safety_settings.dart';
-import '../song_render.dart' show startSilence;
+import '../song_render.dart' show clampLeadIn, startSilence;
 import '../synth/music_settings.dart';
 import '../synth/note_mapper.dart';
 import '../synth/voice_choice.dart';
@@ -68,6 +69,9 @@ typedef SoundingNote = ({int note, int channel, double frequency});
 class LiveSynth {
   final int sampleRate;
 
+  /// Exact zero at the start (≥ [startSilence], Output setting).
+  final double leadIn;
+
   Profile _profile;
   late SafetySettings _safety;
   late SafetyEngine _engine;
@@ -98,7 +102,9 @@ class LiveSynth {
     Profile profile,
     this.sampleRate, {
     OutputPolarity polarity = OutputPolarity.normal,
-  }) : _profile = profile,
+    double leadIn = startSilence,
+  }) : leadIn = clampLeadIn(leadIn),
+       _profile = profile,
        _polarity = polarity {
     _safety = profile.effectiveSafety().settings;
     _engine = SafetyEngine(_safety);
@@ -110,7 +116,7 @@ class LiveSynth {
 
   /// Output time of the next chunk's first sample.
   double get now => _frame / sampleRate;
-  double get _t => math.max(now, startSilence);
+  double get _t => math.max(now, leadIn);
 
   /// Accepted pulses in the last second (the BPS meter).
   int get bps => _lastSecond.length;

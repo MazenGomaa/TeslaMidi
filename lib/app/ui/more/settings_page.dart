@@ -106,6 +106,31 @@ class SettingsPage extends StatelessWidget {
                 ),
               ],
               const SizedBox(height: 16),
+              Text('Silence before playing', style: t.bodyMedium),
+              const SizedBox(height: 6),
+              if (options != null)
+                SegmentedButton<double>(
+                  key: const Key('leadIn'),
+                  segments: [
+                    for (final c in OutputOptions.leadInChoices)
+                      ButtonSegment(
+                        value: c,
+                        label: Text(
+                          '${c == c.roundToDouble() ? c.round() : c} s',
+                        ),
+                      ),
+                  ],
+                  selected: {options!.leadIn},
+                  onSelectionChanged: (c) => options!.setLeadIn(c.single),
+                ),
+              const SizedBox(height: 4),
+              Text(
+                'Exact silence before every start, resume and seek. If the '
+                'first notes are missing over Bluetooth, the receiver is '
+                'still waking up: try 1 s or 2 s.',
+                style: t.bodySmall,
+              ),
+              const SizedBox(height: 16),
               Text('Sample rate', style: t.bodyMedium),
               const SizedBox(height: 6),
               if (options != null)

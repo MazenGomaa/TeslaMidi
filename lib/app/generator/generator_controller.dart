@@ -197,6 +197,7 @@ class GeneratorController extends ChangeNotifier {
       rate,
       polarity: player.polarity,
       toneOn: tone,
+      leadIn: player.leadIn,
     );
     _synth = synth;
     message = null;

@@ -141,6 +141,19 @@ class PlayerController extends ChangeNotifier {
   /// native rate.
   int? forcedRate;
 
+  /// Exact zero before output starts (Output → Silence before playing);
+  /// live mode and the generator use it too.
+  double leadIn = startSilence;
+
+  /// True once a play's sound has started (after the lead-in): the note
+  /// display only runs ahead between updates from then on (2026-10-18: it
+  /// crept forward during the silence and snapped back).
+  bool get soundStarted {
+    final tl = _timeline;
+    if (state != PlayerState.playing || tl == null) return false;
+    return _lastOutTime >= tl.segments.first.plan.songZero;
+  }
+
   /// Applies when nothing is playing (the track is opened at one rate).
   Future<void> setForcedRate(int? rate) async {
     if (forcedRate == rate) return;
@@ -589,7 +602,12 @@ class PlayerController extends ChangeNotifier {
     await beforePlay?.call();
     final pass = _pass!;
     final rate = _sampleRate!;
-    final plan = RenderPlan.from(pass, safety, songStart: position);
+    final plan = RenderPlan.from(
+      pass,
+      safety,
+      songStart: position,
+      leadIn: leadIn,
+    );
     final timeline = PlaybackTimeline(
       plan,
       _rendererFor(plan, effectiveProfile, rate),
@@ -605,6 +623,7 @@ class PlayerController extends ChangeNotifier {
     }
     final session = ++_session;
     _timeline = timeline;
+    _lastOutTime = 0;
     _nextFrame = 0;
     _allWritten = false;
     state = PlayerState.playing;

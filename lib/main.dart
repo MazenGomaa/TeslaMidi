@@ -162,6 +162,7 @@ class _TeslaMidiAppState extends State<TeslaMidiApp>
   /// the player's rate).
   void _applyOptions() {
     unawaited(player.setForcedRate(options.forcedRate));
+    player.leadIn = options.leadIn;
   }
 
   /// The warning strip: settings that change how music is output.

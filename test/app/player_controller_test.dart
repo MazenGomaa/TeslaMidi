@@ -222,6 +222,28 @@ void main() {
     expect(player.state, PlayerState.playing);
   });
 
+  test(
+    'lead-in setting: 2 s of exact zero; the display waits for sound',
+    () async {
+      out.aheadLimit = 4800;
+      player.leadIn = 2.0;
+      await player.load('song.mid', twoSecondSong());
+      await arm.arm();
+      await player.play();
+      for (var i = 0; i < 30; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 2));
+        out.playedFrames += 4800;
+      }
+      expect(out.firstNonZeroFrame.last, greaterThanOrEqualTo(2 * 48000));
+      out.playedFrames = 48000; // 1 s: still silent
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+      expect(player.soundStarted, isFalse);
+      out.playedFrames = 2 * 48000 + 4800; // past the lead-in
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+      expect(player.soundStarted, isTrue);
+    },
+  );
+
   test('Stop: output stops at once, position resets, disarms (Q-S6)', () async {
     await player.load('song.mid', twoSecondSong());
     await arm.arm();

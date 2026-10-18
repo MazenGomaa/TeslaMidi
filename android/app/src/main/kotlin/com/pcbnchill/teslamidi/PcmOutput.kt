@@ -24,6 +24,9 @@ class PcmOutput(private val context: Context) {
     /** Frames written into [track] since [start]. */
     private var written = 0L
 
+    /** Last value of [playbackFrames] (kept monotonic). */
+    private var lastFrames = 0L
+
     @Volatile
     var armed = false
         private set
@@ -85,6 +88,7 @@ class PcmOutput(private val context: Context) {
             track = t
             rate = sampleRate
             written = 0
+            lastFrames = 0
             PlaybackService.start(context)
             return true
         }
@@ -126,7 +130,21 @@ class PcmOutput(private val context: Context) {
     fun playbackFrames(): Long {
         synchronized(lock) {
             val t = track ?: return 0
-            return t.playbackHeadPosition.toLong() and 0xFFFFFFFFL
+            val head = t.playbackHeadPosition.toLong() and 0xFFFFFFFFL
+            // The frame being heard now (presentation timestamp), so the note
+            // display follows the sound; whether a Bluetooth sink's delay is
+            // included depends on the phone (UNVERIFIED). Falls back to the
+            // play head; never ahead of it, never backwards.
+            var f = head
+            val ts = android.media.AudioTimestamp()
+            if (t.getTimestamp(ts) && ts.nanoTime > 0) {
+                val now = ts.framePosition +
+                    (System.nanoTime() - ts.nanoTime) * rate / 1_000_000_000.0
+                f = minOf(head, maxOf(0L, now.toLong()))
+            }
+            if (f < lastFrames) f = lastFrames
+            lastFrames = f
+            return f
         }
     }
 

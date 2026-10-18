@@ -111,7 +111,7 @@ class PlayerPage extends StatelessWidget {
                     segments: player.segments,
                     graph: player.graph,
                     position: player.position,
-                    playing: player.state == PlayerState.playing,
+                    playing: player.soundStarted,
                     audible: player.effectiveProfile.music.audible,
                     shownNote: _shownNote(player),
                   ),

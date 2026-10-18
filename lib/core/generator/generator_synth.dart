@@ -5,7 +5,8 @@
 /// signal-design.md §5: one cycle per accepted event, a dropped cycle is
 /// exact zero. Pure Dart.
 ///
-/// Time is the output sample clock. The first [startSilence] seconds are
+/// Time is the output sample clock. The first [leadIn] seconds (at least
+/// [startSilence]) are
 /// exact zero. A settings change takes effect at the start of the next
 /// chunk and never doubles a pulse: a tone keeps its pending phase.
 library;
@@ -19,7 +20,7 @@ import '../render/pulse_shape.dart';
 import '../render/waveform_renderer.dart' show TestWaveform, waveformValue;
 import '../safety/safety_engine.dart';
 import '../safety/safety_settings.dart';
-import '../song_render.dart' show startSilence;
+import '../song_render.dart' show clampLeadIn, startSilence;
 import 'generator_settings.dart';
 
 class _Tone {
@@ -61,6 +62,9 @@ typedef _Cycle = ({
 class GeneratorSynth {
   final int sampleRate;
 
+  /// Exact zero at the start (≥ [startSilence], Output setting).
+  final double leadIn;
+
   GeneratorSettings _s;
   late SafetySettings _safety;
   late SafetyEngine _engine;
@@ -78,9 +82,9 @@ class GeneratorSynth {
   final _Tone _t2 = _Tone();
   final List<double> _shots = [];
 
-  double _sweepStart = startSilence;
-  double _fmStart = startSilence;
-  double _gateStart = startSilence;
+  late double _sweepStart = leadIn;
+  late double _fmStart = leadIn;
+  late double _gateStart = leadIn;
   int _burstCount = 0;
   double _closedUntil = double.negativeInfinity;
   int? _lastSample;
@@ -108,11 +112,13 @@ class GeneratorSynth {
     this.sampleRate, {
     this._polarity = OutputPolarity.normal,
     this._toneOn = true,
-  }) : _s = settings.clamped() {
+    double leadIn = startSilence,
+  }) : leadIn = clampLeadIn(leadIn),
+       _s = settings.clamped() {
     _safety = _s.effectiveSafety;
     _engine = SafetyEngine(_safety);
     _renderer = _newRenderer();
-    if (_toneOn) _startTones(startSilence);
+    if (_toneOn) _startTones(leadIn);
   }
 
   GeneratorSettings get settings => _s;
@@ -121,7 +127,7 @@ class GeneratorSynth {
 
   /// Output time of the next chunk's first sample.
   double get now => _frame / sampleRate;
-  double get _t => math.max(now, startSilence);
+  double get _t => math.max(now, leadIn);
 
   /// Accepted pulses in the last second.
   int get bps => _lastSecond.length;
