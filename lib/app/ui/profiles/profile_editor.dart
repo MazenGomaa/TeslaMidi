@@ -14,17 +14,11 @@ import '../theme.dart';
 
 class ProfileEditor extends StatefulWidget {
   final Profile initial;
-  final bool devMode;
 
   /// Saves; returns an error text to show, or null when saved.
   final Future<String?> Function(Profile edited) onSave;
 
-  const ProfileEditor({
-    super.key,
-    required this.initial,
-    required this.onSave,
-    this.devMode = false,
-  });
+  const ProfileEditor({super.key, required this.initial, required this.onSave});
 
   @override
   State<ProfileEditor> createState() => _ProfileEditorState();
@@ -83,13 +77,12 @@ class _ProfileEditorState extends State<ProfileEditor> {
         maxDuty: (_d(maxDuty) ?? p.safety.maxDuty * 100) / 100,
         onTime: ot == null ? null : ot / 1e6,
       ),
-      shape: widget.devMode
-          ? PulseShape(
-              width: (_d(width) ?? p.shape.width * 1e6) / 1e6,
-              lobeRatio: _d(lobe) ?? p.shape.lobeRatio,
-              ramp: (_d(ramp) ?? p.shape.requestedRamp * 1e6) / 1e6,
-            )
-          : p.shape,
+      shape: PulseShape(
+        amplitude: p.shape.amplitude,
+        width: (_d(width) ?? p.shape.width * 1e6) / 1e6,
+        lobeRatio: _d(lobe) ?? p.shape.lobeRatio,
+        ramp: (_d(ramp) ?? p.shape.requestedRamp * 1e6) / 1e6,
+      ),
     );
   }
 
@@ -297,40 +290,44 @@ class _ProfileEditorState extends State<ProfileEditor> {
               padding: const EdgeInsets.only(bottom: 12),
               child: Text(thinning, style: textTheme.bodySmall),
             ),
-          if (widget.devMode) ...[
-            const SizedBox(height: 8),
-            Text('Developer', style: textTheme.titleMedium),
-            const SizedBox(height: 8),
-            _field(
-              onTime,
-              'On-time (empty = not set)',
-              unit: 'µs',
-              range: 'Turns on the Max duty rule',
-              field: 'onTime',
-            ),
-            _field(
-              maxDuty,
-              'Max duty',
-              unit: '%',
-              range: 'Allowed 0.5–10 %',
-              field: 'maxDuty',
-            ),
-            Text('Pulse', style: textTheme.titleMedium),
-            const SizedBox(height: 8),
-            _field(
-              width,
-              'Pulse width W',
-              unit: 'µs',
-              range: 'Allowed 100–1000 µs',
-            ),
-            _field(lobe, 'Lobe ratio k', range: 'Allowed 0.3–1'),
-            _field(ramp, 'Ramp R', unit: 'µs', range: 'Allowed 50–300 µs'),
-          ] else if (p.safety.onTime != null)
-            Text(
-              'On-time ${_fmt(p.safety.onTime! * 1e6)} µs, Max duty '
-              '${_fmt(p.safety.maxDuty * 100)} % (developer options).',
+          // Always available since M6 (no hidden developer options);
+          // collapsed unless this profile already uses them.
+          ExpansionTile(
+            key: const Key('advanced'),
+            tilePadding: EdgeInsets.zero,
+            childrenPadding: EdgeInsets.zero,
+            initiallyExpanded:
+                p.safety.onTime != null || !_defaultShape(p.shape),
+            title: Text('Advanced', style: textTheme.titleMedium),
+            subtitle: Text(
+              'On-time, Max duty, pulse shape',
               style: textTheme.bodySmall,
             ),
+            children: [
+              _field(
+                onTime,
+                'On-time (empty = not set)',
+                unit: 'µs',
+                range: 'Turns on the Max duty rule',
+                field: 'onTime',
+              ),
+              _field(
+                maxDuty,
+                'Max duty',
+                unit: '%',
+                range: 'Allowed 0.5–10 %',
+                field: 'maxDuty',
+              ),
+              _field(
+                width,
+                'Pulse width W',
+                unit: 'µs',
+                range: 'Allowed 100–1000 µs',
+              ),
+              _field(lobe, 'Lobe ratio k', range: 'Allowed 0.3–1'),
+              _field(ramp, 'Ramp R', unit: 'µs', range: 'Allowed 50–300 µs'),
+            ],
+          ),
           if (saveError != null)
             Padding(
               padding: const EdgeInsets.only(top: 8),
@@ -367,3 +364,8 @@ class _ProfileEditorState extends State<ProfileEditor> {
     );
   }
 }
+
+bool _defaultShape(PulseShape s) =>
+    s.width == PulseShape.defaultWidth &&
+    s.lobeRatio == PulseShape.defaultLobeRatio &&
+    s.requestedRamp == PulseShape.defaultRamp;

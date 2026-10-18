@@ -5,8 +5,9 @@ import 'package:flutter/material.dart';
 
 import 'app/output/arm_controller.dart';
 import 'app/output/audio_output.dart';
+import 'app/output/output_options.dart';
 import 'app/output/volume_guard.dart';
-import 'app/dev/dev_options.dart';
+import 'app/generator/generator_controller.dart';
 import 'app/live/live_controller.dart';
 import 'app/live/midi_source.dart';
 import 'app/player/player_controller.dart';
@@ -16,11 +17,12 @@ import 'app/storage/song_settings_store.dart';
 import 'app/ui/app_shell.dart';
 import 'app/ui/library/library_page.dart';
 import 'app/ui/live/live_page.dart';
-import 'app/ui/more/dev_page.dart';
+import 'app/ui/generator/generator_page.dart';
 import 'app/ui/more/settings_page.dart';
 import 'app/ui/player/player_page.dart';
 import 'app/ui/profiles/profiles_page.dart';
 import 'app/ui/theme.dart';
+import 'core/render/pulse_shape.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -79,12 +81,18 @@ class _TeslaMidiAppState extends State<TeslaMidiApp>
     songStore: widget.songStore,
     recent: widget.recent,
   );
-  late final DevOptions dev = DevOptions(settings: widget.settings);
+  late final OutputOptions options = OutputOptions(settings: widget.settings);
   late final LiveController live = LiveController(
     output: widget.output,
     arm: arm,
     player: player,
     midi: widget.midi,
+  );
+  late final GeneratorController gen = GeneratorController(
+    output: widget.output,
+    arm: arm,
+    player: player,
+    store: widget.settings,
   );
   final ValueNotifier<int> _tab = ValueNotifier(0);
   late final ProfileStore _profiles =
@@ -103,9 +111,16 @@ class _TeslaMidiAppState extends State<TeslaMidiApp>
     unawaited(arm.disarm('Nothing is output until you arm.'));
     _idle = Timer.periodic(const Duration(seconds: 15), (_) => arm.checkIdle());
     unawaited(volume.load().then((_) => volume.start()));
-    unawaited(dev.load().then((_) => _applyDev()));
-    dev.addListener(_applyDev);
-    player.beforePlay = live.stop;
+    unawaited(options.load().then((_) => _applyOptions()));
+    options.addListener(_applyOptions);
+    unawaited(gen.load());
+    // Player, live mode and the generator never output together.
+    player.beforePlay = () async {
+      await live.stop();
+      await gen.stop();
+    };
+    live.beforeStart = gen.stop;
+    gen.beforeStart = live.stop;
     // Last profile, then the last song, then an "open with" file (wins).
     unawaited(() async {
       await player.loadSettings();
@@ -122,6 +137,7 @@ class _TeslaMidiAppState extends State<TeslaMidiApp>
       unawaited(
         live
             .stop()
+            .then((_) => gen.stop())
             .then((_) => player.stop(byUser: false))
             .then((_) => arm.disarm('App closed.')),
       );
@@ -133,23 +149,40 @@ class _TeslaMidiAppState extends State<TeslaMidiApp>
     WidgetsBinding.instance.removeObserver(this);
     _idle.cancel();
     live.dispose();
+    gen.dispose();
     player.dispose();
     volume.dispose();
-    dev.dispose();
+    options.dispose();
     _tab.dispose();
     arm.dispose();
     super.dispose();
   }
 
-  /// Developer options → player (waveform, sample rate).
-  void _applyDev() {
-    unawaited(player.setWaveform(dev.waveform));
-    unawaited(player.setForcedRate(dev.forcedRate));
+  /// Output options → player (sample rate; live and the generator follow
+  /// the player's rate).
+  void _applyOptions() {
+    unawaited(player.setForcedRate(options.forcedRate));
+  }
+
+  /// The warning strip: settings that change how music is output.
+  String? _warning() {
+    final rate = options.forcedRate;
+    final shape = player.profile.shape;
+    final custom =
+        shape.width != PulseShape.defaultWidth ||
+        shape.lobeRatio != PulseShape.defaultLobeRatio ||
+        shape.requestedRamp != PulseShape.defaultRamp;
+    if (rate == null && !custom) return null;
+    return [
+      if (rate != null) 'Sample rate forced to $rate Hz.',
+      if (custom) 'This profile has a custom pulse shape.',
+    ].join(' ');
   }
 
   /// Stop on every screen: all output to zero at once, then disarm.
   Future<void> _stopAll() async {
     await live.stop();
+    await gen.stop();
     await player.stop();
     await arm.disarm('Stopped.');
   }
@@ -163,10 +196,8 @@ class _TeslaMidiAppState extends State<TeslaMidiApp>
       builder: (context, child) => AppFrame(
         arm: arm,
         onStop: _stopAll,
-        warningSource: dev,
-        warning: () => dev.changed
-            ? 'Developer options are changed from their defaults.'
-            : null,
+        warningSource: Listenable.merge([options, player]),
+        warning: _warning,
         child: child!,
       ),
       home: AppShell(
@@ -188,24 +219,22 @@ class _TeslaMidiAppState extends State<TeslaMidiApp>
           ),
           ShellTab('Live', Icons.piano, LivePage(live: live, player: player)),
           ShellTab(
+            'Generator',
+            Icons.waves,
+            GeneratorPage(gen: gen, player: player),
+          ),
+          ShellTab(
             'Settings',
             Icons.settings,
             SettingsPage(
               player: player,
               volume: volume,
-              dev: dev,
+              options: options,
               exportWav: player.exportWav,
               profilesPage: (_) => ProfilesPage(
                 store: _profiles,
                 player: player,
                 files: widget.files,
-                dev: dev,
-              ),
-              devPage: (_) => DevPage(
-                dev: dev,
-                player: player,
-                live: live,
-                onLoaded: () => _tab.value = 0,
               ),
             ),
           ),

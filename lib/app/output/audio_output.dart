@@ -34,6 +34,12 @@ abstract class AudioOutput {
   /// Immediate stop: buffered audio is discarded, no fade.
   Future<void> stop();
 
+  /// Output delay now (seconds): [buffered] = written but not yet played in
+  /// the app's own track buffer; [total] = from write to the output device,
+  /// from the track's presentation timestamp (includes the Bluetooth delay
+  /// only if the phone reports it, UNVERIFIED), or null when unknown.
+  Future<({double buffered, double? total})> delay();
+
   /// Phone media volume: current step and maximum step.
   Future<({int current, int max})> mediaVolume();
   Stream<OutputEvent> get events;
@@ -77,6 +83,12 @@ class PlatformAudioOutput implements AudioOutput {
 
   @override
   Future<void> stop() => _method.invokeMethod('stop');
+
+  @override
+  Future<({double buffered, double? total})> delay() async {
+    final r = await _method.invokeMapMethod<String, double>('delay');
+    return (buffered: r?['buffered'] ?? 0.0, total: r?['total']);
+  }
 
   @override
   Future<({int current, int max})> mediaVolume() async {

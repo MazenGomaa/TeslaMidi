@@ -52,6 +52,14 @@ class LiveController extends ChangeNotifier {
   Timer? _poll;
 
   bool get running => _synth != null;
+
+  /// Stops other output (the generator) before live starts.
+  Future<void> Function()? beforeStart;
+
+  /// Output delay, refreshed while running (app buffer and, when the phone
+  /// reports it, the whole path to the output device).
+  ({double buffered, double? total})? delay;
+  int _polls = 0;
   String? message;
 
   /// The keyboard's lowest C (MIDI note), shifted by octave buttons.
@@ -123,6 +131,7 @@ class LiveController extends ChangeNotifier {
       notifyListeners();
       return;
     }
+    await beforeStart?.call();
     if (player.state == PlayerState.playing) await player.pause();
     final rate = player.sampleRate ?? await output.nativeSampleRate();
     final r = await output.start(rate, lowLatency: true);
@@ -166,6 +175,9 @@ class LiveController extends ChangeNotifier {
     sounding = s.sounding;
     heldKeys = s.heldKeys;
     arm.markOutput();
+    if (_polls++ % 5 == 0) {
+      unawaited(output.delay().then((d) => delay = d));
+    }
     notifyListeners();
   }
 
@@ -183,6 +195,7 @@ class LiveController extends ChangeNotifier {
     _synth = null;
     sounding = const [];
     heldKeys = const {};
+    delay = null;
     arm.outputActive = false;
     await output.stop();
     if (reason != null) message = reason;

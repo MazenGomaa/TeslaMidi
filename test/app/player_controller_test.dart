@@ -6,10 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tesla_midi/app/output/arm_controller.dart';
 import 'package:tesla_midi/app/output/audio_output.dart';
 import 'package:tesla_midi/app/player/player_controller.dart';
-import 'package:tesla_midi/core/render/waveform_renderer.dart';
 import 'package:tesla_midi/core/safety/safety_engine.dart' show Verdict;
 import 'package:tesla_midi/core/song_settings.dart';
-import 'package:tesla_midi/core/tools/test_signals.dart';
 import 'package:tesla_midi/core/render/pulse_renderer.dart';
 
 import '../support/midi_builder.dart';
@@ -106,6 +104,10 @@ class FakeOutput implements AudioOutput {
   int underrunCount = 0;
   @override
   Future<int> underruns() async => underrunCount;
+
+  @override
+  Future<({double buffered, double? total})> delay() async =>
+      (buffered: 0.02, total: null);
 
   int volume = 10;
   int maxVolume = 15;
@@ -427,40 +429,7 @@ void main() {
     });
   });
 
-  group('developer tools (M4)', () {
-    test(
-      'a test signal loads like a song and plays through the limits',
-      () async {
-        await player.loadTestSignal(TestSignal.fixedRate, rate: 50);
-        expect(player.state, PlayerState.ready);
-        expect(player.songName, contains('50 pulses'));
-        expect(player.graph, isNotNull);
-        await arm.arm();
-        await player.play();
-        await pumpEventQueue();
-        expect(out.writtenFrames, greaterThan(0));
-        // 0.5 s of exact zero first, like every start.
-        expect(out.firstNonZeroFrame.last, greaterThanOrEqualTo(24000));
-      },
-    );
-
-    test('test waveform: the player renders cycles, not pulses', () async {
-      await player.load('song.mid', twoSecondSong());
-      await player.setWaveform(TestWaveform.square);
-      expect(player.effectiveProfile.music.polyphony, 1);
-      await arm.arm();
-      await player.play();
-      await pumpEventQueue();
-      // A square cycle holds +A for half a period (≈ 109 samples at 220 Hz),
-      // far longer than a 150 µs pulse (≈ 7 samples).
-      var run = 0, longest = 0;
-      for (final v in out.samples) {
-        run = v > 0.5 ? run + 1 : 0;
-        if (run > longest) longest = run;
-      }
-      expect(longest, greaterThan(90));
-    });
-
+  group('tools (M4)', () {
     test('WAV export saves the rendered song', () async {
       await player.load('song.mid', twoSecondSong());
       final msg = await player.exportWav();

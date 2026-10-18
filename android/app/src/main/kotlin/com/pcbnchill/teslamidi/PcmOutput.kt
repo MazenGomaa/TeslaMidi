@@ -19,6 +19,10 @@ class PcmOutput(private val context: Context) {
     private val lock = Any()
     private val writer = Executors.newSingleThreadExecutor()
     private var track: AudioTrack? = null
+    private var rate = 48000
+
+    /** Frames written into [track] since [start]. */
+    private var written = 0L
 
     @Volatile
     var armed = false
@@ -79,6 +83,8 @@ class PcmOutput(private val context: Context) {
                 .build()
             t.play()
             track = t
+            rate = sampleRate
+            written = 0
             PlaybackService.start(context)
             return true
         }
@@ -102,6 +108,7 @@ class PcmOutput(private val context: Context) {
                         wrote = -1
                     } else {
                         wrote = t.write(data, offset, data.size - offset, AudioTrack.WRITE_NON_BLOCKING)
+                        if (wrote > 0) written += wrote / 2
                     }
                 }
                 if (!ok || wrote < 0) {
@@ -120,6 +127,28 @@ class PcmOutput(private val context: Context) {
         synchronized(lock) {
             val t = track ?: return 0
             return t.playbackHeadPosition.toLong() and 0xFFFFFFFFL
+        }
+    }
+
+    /**
+     * Output delay in seconds: "buffered" = frames written but not yet
+     * played (the app's own buffer); "total" = from write to the device
+     * output, from AudioTrack.getTimestamp (whether a Bluetooth sink's delay
+     * is included depends on the phone: UNVERIFIED). Missing when unknown.
+     */
+    fun delay(): Map<String, Double> {
+        synchronized(lock) {
+            val t = track ?: return emptyMap()
+            val played = t.playbackHeadPosition.toLong() and 0xFFFFFFFFL
+            val out = HashMap<String, Double>()
+            out["buffered"] = maxOf(0L, written - played).toDouble() / rate
+            val ts = android.media.AudioTimestamp()
+            if (t.getTimestamp(ts)) {
+                val nowFrame = ts.framePosition +
+                    (System.nanoTime() - ts.nanoTime) * rate / 1_000_000_000.0
+                out["total"] = maxOf(0.0, (written - nowFrame) / rate)
+            }
+            return out
         }
     }
 

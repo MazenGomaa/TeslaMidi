@@ -8,7 +8,6 @@ import 'package:flutter/material.dart';
 
 import '../../../core/profile/profile.dart';
 import '../../../core/profile/profile_json.dart';
-import '../../dev/dev_options.dart';
 import '../../output/audio_output.dart';
 import '../../player/player_controller.dart';
 import '../../storage/profile_store.dart';
@@ -19,14 +18,12 @@ class ProfilesPage extends StatefulWidget {
   final ProfileStore store;
   final PlayerController player;
   final FileSource files;
-  final DevOptions? dev;
 
   const ProfilesPage({
     super.key,
     required this.store,
     required this.player,
     required this.files,
-    this.dev,
   });
 
   @override
@@ -59,7 +56,6 @@ class _ProfilesPageState extends State<ProfilesPage> {
     MaterialPageRoute<void>(
       builder: (_) => ProfileEditor(
         initial: e.profile,
-        devMode: widget.dev?.unlocked ?? false,
         onSave: (edited) async {
           try {
             await store.save(e.id, edited);

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart' hide RepeatMode;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tesla_midi/app/output/audio_output.dart';
 import 'package:tesla_midi/app/ui/more/help_page.dart';
+import 'package:tesla_midi/app/ui/more/settings_page.dart';
 import 'package:tesla_midi/app/ui/live/live_page.dart';
 import 'package:tesla_midi/app/ui/player/player_page.dart';
 import 'package:tesla_midi/app/ui/theme.dart';
@@ -174,62 +175,69 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('7 taps on the version unlock developer options', (tester) async {
+  testWidgets('no hidden options: the version does nothing; sample rate '
+      'is in Settings and shows the warning strip', (tester) async {
     await pumpApp(tester);
     await tester.tap(find.byKey(const Key('tabSettings')));
     await tester.pump();
-    expect(find.byKey(const Key('openDev')), findsNothing);
+    final list = find
+        .descendant(
+          of: find.byType(SettingsPage),
+          matching: find.byType(Scrollable),
+        )
+        .first;
     final version = find.byKey(const Key('version'));
-    await tester.ensureVisible(version);
+    await tester.scrollUntilVisible(version, 300, scrollable: list);
     for (var i = 0; i < 7; i++) {
       await tester.tap(version);
       await tester.pump();
     }
-    expect(find.byKey(const Key('openDev')), findsOneWidget);
+    expect(find.byKey(const Key('openDev')), findsNothing);
+    expect(find.byKey(const Key('shellWarning')), findsNothing);
+    final rate = find.byKey(const Key('sampleRate'));
+    await tester.scrollUntilVisible(rate, -300, scrollable: list);
+    await tester.tap(find.text('44.1 kHz'));
+    await settle(tester);
+    expect(find.byKey(const Key('shellWarning')), findsOneWidget);
+    expect(find.textContaining('44100 Hz'), findsWidgets);
+    await tester.tap(find.text('Device'));
+    await settle(tester);
+    expect(find.byKey(const Key('shellWarning')), findsNothing);
     await unmount(tester);
   });
 
-  testWidgets('developer options: warning strip, test signal into the '
-      'player, turn off', (tester) async {
-    await pumpApp(tester);
-    await tester.tap(find.byKey(const Key('tabSettings')));
-    await tester.pump();
-    final version = find.byKey(const Key('version'));
-    await tester.ensureVisible(version);
-    for (var i = 0; i < 7; i++) {
-      await tester.tap(version);
-      await tester.pump();
-    }
-    await tester.tap(find.byKey(const Key('openDev')));
-    await settle(tester);
-    expect(find.byKey(const Key('shellWarning')), findsNothing);
-    await tester.tap(find.byKey(const Key('wave_square')));
-    await settle(tester);
-    expect(find.byKey(const Key('shellWarning')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('wave_none')));
-    await settle(tester);
-    expect(find.byKey(const Key('shellWarning')), findsNothing);
-    await tester.tap(find.byKey(const Key('sigSingle')));
-    await settle(tester);
-    expect(find.text('Test: single pulse every second'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('tabSettings')));
-    await tester.pump();
-    await tester.tap(find.byKey(const Key('openDev')));
-    await settle(tester);
-    final off = find.byKey(const Key('devOff'));
-    await tester.scrollUntilVisible(
-      off,
-      300,
-      scrollable: find
-          .descendant(
-            of: find.byKey(const Key('devList')),
-            matching: find.byType(Scrollable),
-          )
-          .first,
+  testWidgets('generator tab: arm, start, output, stop; settings tabs', (
+    tester,
+  ) async {
+    // Back-pressure like the real track, so the feed loop waits.
+    final (out, _) = await pumpApp(
+      tester,
+      output: FakeOutput()..aheadLimit = 4800,
     );
-    await tester.tap(off);
+    await tester.tap(find.byKey(const Key('tabGenerator')));
+    await tester.pump();
+    expect(find.text('Arm first'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('fDouble')));
+    await tester.pump();
+    expect(find.text('200.0 Hz'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('arm')));
     await settle(tester);
-    expect(find.byKey(const Key('openDev')), findsNothing);
+    await tester.tap(find.byKey(const Key('genStart')));
+    await settle(tester);
+    expect(out.running, isTrue);
+    expect(out.lastLowLatency, isTrue);
+    for (final tab in ['Gate', 'Sweep', 'Shape', 'Limits', 'Log', 'Tone']) {
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const Key('genTabs')),
+          matching: find.text(tab),
+        ),
+      );
+      await settle(tester);
+    }
+    await tester.tap(find.byKey(const Key('genStart'))); // now Stop
+    await settle(tester);
+    expect(out.running, isFalse);
     await unmount(tester);
   });
 
@@ -260,6 +268,20 @@ void main() {
       ),
       findsNothing,
     );
+    // Generator: only the settings tabs below the controls scroll.
+    await tester.tap(find.byKey(const Key('tabGenerator')));
+    await tester.pump();
+    for (final tab in ['Tone', 'Gate', 'Sweep', 'Shape', 'Limits', 'Log']) {
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const Key('genTabs')),
+          matching: find.text(tab),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+    expect(find.byKey(const Key('genStart')), findsOneWidget);
+    expect(find.byKey(const Key('genShot')), findsOneWidget);
     // Any overflow above would have failed the test.
     await unmount(tester);
   });

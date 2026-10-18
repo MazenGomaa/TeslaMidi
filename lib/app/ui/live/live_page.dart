@@ -165,8 +165,10 @@ class _LivePageState extends State<LivePage> {
                         alignment: Alignment.centerRight,
                         child: Text(
                           'Sent ${c?.sent ?? 0}  Gap ${c?.droppedGap ?? 0}  '
-                          'Limit ${c?.droppedLimit ?? 0}',
+                          'Limit ${c?.droppedLimit ?? 0}'
+                          '${delayText(live.delay)}',
                           key: const Key('liveCounters'),
+                          textAlign: TextAlign.right,
                           style: const TextStyle(
                             fontSize: 13,
                             fontFeatures: tabular,
@@ -333,4 +335,13 @@ class _DeviceSheet extends StatelessWidget {
       ),
     );
   }
+}
+
+/// "Delay: app 25 ms · total 480 ms" (second line), or empty.
+String delayText(({double buffered, double? total})? d) {
+  if (d == null) return '';
+  final app = (d.buffered * 1000).round();
+  final total = d.total;
+  return '\nDelay: app $app ms'
+      '${total == null ? '' : ' · total ${(total * 1000).round()} ms'}';
 }

@@ -1,16 +1,15 @@
 /// Settings: everything that is not per song, in one place (user
 /// 2026-10-15: settings were scattered). Output (polarity, volume warning,
-/// sample rate), Profiles, Tools (export, developer options), Help, About (7
-/// taps on the version unlock developer options).
+/// sample rate), Profiles, Tools (export, help), About. There are no hidden
+/// developer options any more (M6): bench tools are in the Generator tab.
 library;
 
 import 'package:flutter/material.dart';
 
 import '../../../core/render/pulse_renderer.dart';
-import '../../dev/dev_options.dart';
+import '../../output/output_options.dart';
 import '../../output/volume_guard.dart';
 import '../../player/player_controller.dart';
-import '../theme.dart';
 import 'help_page.dart';
 
 /// Shown in About; keep in step with pubspec.yaml.
@@ -19,10 +18,7 @@ const appVersion = '1.0.0';
 class SettingsPage extends StatelessWidget {
   final PlayerController player;
   final VolumeGuard? volume;
-  final DevOptions? dev;
-
-  /// Opens the developer options (M4), when unlocked.
-  final WidgetBuilder? devPage;
+  final OutputOptions? options;
 
   /// Exports the current song as WAV; null hides the entry.
   final Future<String> Function()? exportWav;
@@ -34,8 +30,7 @@ class SettingsPage extends StatelessWidget {
     super.key,
     required this.player,
     this.volume,
-    this.dev,
-    this.devPage,
+    this.options,
     this.exportWav,
     this.profilesPage,
   });
@@ -43,7 +38,7 @@ class SettingsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([player, ?volume, ?dev]),
+      listenable: Listenable.merge([player, ?volume, ?options]),
       builder: (context, _) {
         final t = Theme.of(context).textTheme;
         final v = volume;
@@ -52,15 +47,6 @@ class SettingsPage extends StatelessWidget {
           body: ListView(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
             children: [
-              if (dev?.changed ?? false)
-                const Padding(
-                  padding: EdgeInsets.only(bottom: 12),
-                  child: Text(
-                    'Developer options are changed from their defaults.',
-                    key: Key('devBanner'),
-                    style: TextStyle(color: Tokens.hazard),
-                  ),
-                ),
               Text('Output', style: t.titleMedium),
               const SizedBox(height: 8),
               Text(
@@ -119,9 +105,33 @@ class SettingsPage extends StatelessWidget {
                 ),
               ],
               const SizedBox(height: 16),
+              Text('Sample rate', style: t.bodyMedium),
+              const SizedBox(height: 6),
+              if (options != null)
+                SegmentedButton<SampleRateChoice>(
+                  key: const Key('sampleRate'),
+                  segments: const [
+                    ButtonSegment(
+                      value: SampleRateChoice.native,
+                      label: Text('Device'),
+                    ),
+                    ButtonSegment(
+                      value: SampleRateChoice.rate44100,
+                      label: Text('44.1 kHz'),
+                    ),
+                    ButtonSegment(
+                      value: SampleRateChoice.rate48000,
+                      label: Text('48 kHz'),
+                    ),
+                  ],
+                  selected: {options!.sampleRate},
+                  onSelectionChanged: (c) => options!.setSampleRate(c.single),
+                ),
+              const SizedBox(height: 4),
               Text(
-                'Sample rate: ${player.sampleRate == null ? 'device default' : '${player.sampleRate} Hz'}'
-                '${dev?.forcedRate == null ? '' : ' (forced by developer options)'}',
+                'Now: ${player.sampleRate == null ? 'device default' : '${player.sampleRate} Hz'}. '
+                'Keep "Device" unless a test needs a fixed rate; a forced rate '
+                'may be resampled by the phone. Applies after Stop.',
                 style: t.bodySmall,
               ),
               const Divider(height: 28),
@@ -171,38 +181,10 @@ class SettingsPage extends StatelessWidget {
                     }
                   },
                 ),
-              if (dev?.unlocked ?? false)
-                ListTile(
-                  key: const Key('openDev'),
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.developer_mode),
-                  title: const Text('Developer options'),
-                  onTap: devPage == null
-                      ? null
-                      : () => Navigator.of(context)
-                            .push(MaterialPageRoute<void>(builder: devPage!)),
-                ),
               const Divider(height: 32),
               Text('About', style: t.titleMedium),
               const SizedBox(height: 4),
-              GestureDetector(
-                key: const Key('version'),
-                onTap: () {
-                  final left = dev?.tap();
-                  if (left == null) return;
-                  final text = left == 0
-                      ? 'Developer options are on.'
-                      : (left <= 3
-                            ? '$left more taps for developer options.'
-                            : null);
-                  if (text != null) {
-                    ScaffoldMessenger.of(context)
-                      ..hideCurrentSnackBar()
-                      ..showSnackBar(SnackBar(content: Text(text)));
-                  }
-                },
-                child: const Text('Tesla MIDI $appVersion'),
-              ),
+              const Text('Tesla MIDI $appVersion', key: Key('version')),
               Text(
                 'PCB\'n Chill. No ads, no tracking, no network. '
                 'Typeface: Barlow (SIL Open Font License).',

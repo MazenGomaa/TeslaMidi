@@ -106,6 +106,7 @@ class MainActivity : FlutterActivity() {
                 }
                 "playbackFrames" -> result.success(output.playbackFrames())
                 "underruns" -> result.success(output.underruns())
+                "delay" -> result.success(output.delay())
                 "mediaVolume" -> {
                     // UNVERIFIED: some phones show 150 fine steps in their UI; the API may report 15.
                     val am = getSystemService(AUDIO_SERVICE) as android.media.AudioManager
