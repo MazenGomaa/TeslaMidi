@@ -61,7 +61,19 @@ class LibraryPage extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 20),
-              Text('Recent files', style: textTheme.titleMedium),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text('Recent files', style: textTheme.titleMedium),
+                  ),
+                  if (items.isNotEmpty)
+                    TextButton(
+                      key: const Key('clearRecent'),
+                      onPressed: () => _confirmClear(context),
+                      child: const Text('Clear'),
+                    ),
+                ],
+              ),
               if (items.isEmpty)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8),
@@ -126,6 +138,31 @@ class LibraryPage extends StatelessWidget {
         );
       },
     );
+  }
+
+  Future<void> _confirmClear(BuildContext context) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Clear recent files?'),
+        content: const Text(
+          'The list is emptied. The open song stays open, and every song '
+          'keeps its saved settings for when you open it again.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            key: const Key('clearRecentOk'),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Clear'),
+          ),
+        ],
+      ),
+    );
+    if (ok ?? false) await recent?.clear();
   }
 
   Future<void> _openAsset(String asset, String name) => _open(() async {

@@ -94,6 +94,24 @@ class RecentFiles extends ChangeNotifier {
     }
   }
 
+  /// Empties the list and deletes its copies (user 2026-10-18). The open
+  /// song is not affected: the player keeps its own copy for the restore at
+  /// start (`last_song.mid`), and per-song settings live in their own store.
+  Future<void> clear() async {
+    final keys = [for (final r in _items) r.key];
+    _items.clear();
+    notifyListeners();
+    try {
+      for (final k in keys) {
+        final f = _file(k);
+        if (f.existsSync()) await f.delete();
+      }
+      await _save();
+    } on FileSystemException {
+      // Ignore.
+    }
+  }
+
   Future<void> _save() async {
     final tmp = File('${_index.path}.tmp');
     await tmp.writeAsString(jsonEncode([for (final r in _items) r.toJson()]));

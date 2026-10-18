@@ -30,7 +30,7 @@ class ProfileChip extends StatelessWidget {
           ),
       ],
       child: Container(
-        constraints: const BoxConstraints(maxWidth: 220),
+        constraints: const BoxConstraints(maxWidth: 170),
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         decoration: BoxDecoration(
           color: Tokens.control,

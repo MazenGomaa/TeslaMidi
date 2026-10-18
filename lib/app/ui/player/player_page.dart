@@ -74,10 +74,20 @@ class PlayerPage extends StatelessWidget {
                     Expanded(
                       child: Text(
                         hasSong
-                            ? fitText(player.songSettings.fit, player.autoShift)
+                            ? [
+                                fitText(
+                                  player.songSettings.fit,
+                                  player.autoShift,
+                                ),
+                                editsText(player.songSettings),
+                              ].where((x) => x.isNotEmpty).join(' · ')
                             : '',
                         key: const Key('fitLine'),
-                        style: t.bodySmall,
+                        style: t.bodySmall?.copyWith(
+                          fontSize: 12,
+                          height: 1.15,
+                        ),
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
@@ -156,23 +166,45 @@ class _Banner extends StatelessWidget {
   }
 }
 
-/// "Shifted down 1 octave", "As written", … for the fit line.
+/// Short fit state for the line next to the profile chip (user
+/// 2026-10-18: the longer texts were cut off): "Shift −1 oct", "As written".
 String fitText(FitMode fit, int shift) {
   switch (fit) {
     case FitMode.asWritten:
-      return 'As written (no fitting)';
+      return 'As written';
     case FitMode.octaves:
     case FitMode.anyKey:
       break;
   }
-  if (shift == 0) return 'Fits the range: no shift';
-  final dir = shift > 0 ? 'up' : 'down';
+  if (shift == 0) return 'Fits, no shift';
+  final sign = shift > 0 ? '+' : '−';
   final n = shift.abs();
-  if (n % 12 == 0) {
-    final o = n ~/ 12;
-    return 'Shifted $dir $o octave${o == 1 ? '' : 's'}';
-  }
-  return 'Shifted $dir $n semitones (new key)';
+  if (n % 12 == 0) return 'Shift $sign${n ~/ 12} oct';
+  return 'Shift $sign$n st (new key)';
+}
+
+/// The other edits of this song, short: "Transpose +2 · Tempo 90 % · 2 ch
+/// edited · Loop A–B". Empty when nothing was changed.
+String editsText(SongSettings s) {
+  // Against the defaults (the drum channel is muted by default).
+  const d = SongSettings();
+  final channels = <int>{
+    ...s.muted.difference(d.muted),
+    ...d.muted.difference(s.muted),
+    ...s.solo,
+    for (final e in s.octave.entries)
+      if (e.value != 0) e.key,
+    for (final e in s.level.entries)
+      if (e.value != 100) e.key,
+    ?s.lead,
+  };
+  return [
+    if (s.transpose != 0)
+      'Transpose ${s.transpose > 0 ? '+' : '−'}${s.transpose.abs()}',
+    if ((s.tempo - 1).abs() > 1e-9) 'Tempo ${(s.tempo * 100).round()} %',
+    if (channels.isNotEmpty) '${channels.length} ch edited',
+    if (s.loopA != null && s.loopB != null) 'Loop A–B',
+  ].join(' · ');
 }
 
 class _Seek extends StatefulWidget {
