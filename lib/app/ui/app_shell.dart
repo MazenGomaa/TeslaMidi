@@ -105,7 +105,11 @@ class _AppShellState extends State<AppShell> {
           bottom: false,
           child: IndexedStack(
             index: index,
-            children: [for (final t in widget.tabs) t.page],
+            // Hidden tabs: tickers muted and no rebuilds (TabListenableBuilder).
+            children: [
+              for (final (i, t) in widget.tabs.indexed)
+                TickerMode(enabled: i == index, child: t.page),
+            ],
           ),
         ),
         bottomNavigationBar: NavigationBar(

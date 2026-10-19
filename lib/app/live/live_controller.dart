@@ -246,8 +246,10 @@ class LiveController extends ChangeNotifier implements OutputClient {
     if (s != null) {
       heldKeys = s.heldKeys;
       sounding = s.sounding;
-      notifyListeners();
     }
+    // The page redraws at the next 10 Hz update: a clock or CC flood from a
+    // MIDI device no longer rebuilds it per packet (the sound is not
+    // delayed: the synth already has the message).
   }
 
   void keyDown(int note) {

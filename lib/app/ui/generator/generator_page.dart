@@ -17,6 +17,7 @@ import '../../generator/generator_controller.dart';
 import '../../player/player_controller.dart';
 import '../theme.dart';
 import '../widgets/event_log.dart';
+import '../widgets/tab_listenable_builder.dart';
 
 class GeneratorPage extends StatelessWidget {
   final GeneratorController gen;
@@ -25,9 +26,9 @@ class GeneratorPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
+    return TabListenableBuilder(
       listenable: Listenable.merge([gen, gen.arm]),
-      builder: (context, _) {
+      builder: (context) {
         final s = gen.settings;
         final notes = [...s.blockers, ...s.warnings];
         return Scaffold(
@@ -38,9 +39,20 @@ class GeneratorPage extends StatelessWidget {
               children: [
                 _Header(gen: gen),
                 const SizedBox(height: 4),
-                SizedBox(height: 104, child: _Scope(gen: gen)),
+                SizedBox(
+                  height: 104,
+                  child: RepaintBoundary(
+                    child: ListenableBuilder(
+                      listenable: gen.display,
+                      builder: (_, _) => _Scope(gen: gen),
+                    ),
+                  ),
+                ),
                 const SizedBox(height: 4),
-                _Readout(gen: gen),
+                ListenableBuilder(
+                  listenable: gen.display,
+                  builder: (_, _) => _Readout(gen: gen),
+                ),
                 _FrequencyBar(gen: gen),
                 const SizedBox(height: 4),
                 _Transport(gen: gen),
@@ -1101,6 +1113,9 @@ class _LogTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(top: 6, bottom: 6),
-    child: EventLogView(entries: gen.eventLog(), height: null),
+    child: ListenableBuilder(
+      listenable: gen.display,
+      builder: (_, _) => EventLogView(entries: gen.eventLog(), height: null),
+    ),
   );
 }

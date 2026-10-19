@@ -12,6 +12,7 @@ import '../../output/volume_guard.dart';
 import '../../player/player_controller.dart';
 import 'credits_page.dart';
 import 'help_page.dart';
+import '../widgets/tab_listenable_builder.dart';
 
 /// Shown in About; keep in step with pubspec.yaml.
 const appVersion = '1.0.0';
@@ -38,9 +39,9 @@ class SettingsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
+    return TabListenableBuilder(
       listenable: Listenable.merge([player, ?volume, ?options]),
-      builder: (context, _) {
+      builder: (context) {
         final t = Theme.of(context).textTheme;
         final v = volume;
         return Scaffold(

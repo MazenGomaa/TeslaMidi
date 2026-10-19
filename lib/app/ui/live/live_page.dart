@@ -11,6 +11,7 @@ import '../../player/player_controller.dart';
 import '../player/profile_chip.dart';
 import '../theme.dart';
 import 'keyboard.dart';
+import '../widgets/tab_listenable_builder.dart';
 
 class LivePage extends StatefulWidget {
   final LiveController live;
@@ -32,9 +33,9 @@ class _LivePageState extends State<LivePage> {
   Widget build(BuildContext context) {
     final live = widget.live;
     final player = widget.player;
-    return ListenableBuilder(
+    return TabListenableBuilder(
       listenable: Listenable.merge([live, player, live.arm]),
-      builder: (context, _) {
+      builder: (context) {
         final c = live.counters;
         final safety = player.profile.effectiveSafety().settings;
         final open = live.devices.where((d) => d.open).firstOrNull;

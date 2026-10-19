@@ -58,6 +58,11 @@ class GeneratorController extends ChangeNotifier implements OutputClient {
   bool get running => _synth != null;
   String? message;
 
+  /// Notifies about 10 times a second while running, for the meter,
+  /// scope, delay and log only; [notifyListeners] is kept for changes of
+  /// settings and state, so the page does not rebuild whole every 100 ms.
+  final ValueNotifier<int> display = ValueNotifier(0);
+
   // Display state.
   int bps = 0;
   SafetyCounters? counters;
@@ -242,7 +247,7 @@ class GeneratorController extends ChangeNotifier implements OutputClient {
         }),
       );
     }
-    notifyListeners();
+    display.value++;
   }
 
   void setScopeWindow(double seconds) {
@@ -250,6 +255,7 @@ class GeneratorController extends ChangeNotifier implements OutputClient {
     final s = _synth;
     if (s != null) scope = s.scope(seconds);
     notifyListeners();
+    display.value++;
   }
 
   /// What the tone asks for now (bursts per second).
@@ -299,6 +305,7 @@ class GeneratorController extends ChangeNotifier implements OutputClient {
   void dispose() {
     _drop();
     player.removeListener(_followPlayer);
+    display.dispose();
     super.dispose();
   }
 }

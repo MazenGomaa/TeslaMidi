@@ -239,6 +239,7 @@ class _KeysPainter extends CustomPainter {
         );
       }
     }
+    label.dispose();
     for (var i = 0; i < row.whites - 1; i++) {
       final semi = _blackAfterWhite[i % 7];
       if (semi == null) continue;

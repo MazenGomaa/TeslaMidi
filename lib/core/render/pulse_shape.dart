@@ -118,6 +118,22 @@ class PulseShape {
     return a * w - l * h - l * r / 2;
   }
 
+  /// Equal when every parameter is equal (a shape is rebuilt from settings
+  /// on each read; previews compare by value).
+  @override
+  bool operator ==(Object other) =>
+      other is PulseShape &&
+      other.amplitude == amplitude &&
+      other.width == width &&
+      other.lobeRatio == lobeRatio &&
+      other.hold == hold &&
+      other.ramp == ramp &&
+      other.requestedRamp == requestedRamp;
+
+  @override
+  int get hashCode =>
+      Object.hash(amplitude, width, lobeRatio, hold, ramp, requestedRamp);
+
   @override
   String toString() =>
       'PulseShape(A $amplitude, W ${width * 1e6} µs, k $lobeRatio, '

@@ -804,14 +804,17 @@ class PlayerController extends ChangeNotifier implements OutputClient {
     final token = arm.session.claim(this);
     _out = token;
     _starting = true;
-    final pass = _pass!;
     final rate = _sampleRate!;
-    final plan = RenderPlan.from(
-      pass,
-      safety,
-      songStart: position,
-      leadIn: leadIn,
-    );
+    // The whole-song safety pass runs off the UI isolate (≈ 20 ms even for a
+    // short song: a visible stall on Play). Settings changed meanwhile:
+    // build again with the new pass.
+    RenderPlan plan;
+    EventPass pass;
+    do {
+      pass = _pass!;
+      plan = await _compute(_planJob(pass, safety, position, leadIn));
+      if (_out != token) return; // overtaken while building
+    } while (!identical(pass, _pass));
     final timeline = PlaybackTimeline(
       plan,
       _rendererFor(plan, effectiveProfile, rate),
@@ -839,6 +842,16 @@ class PlayerController extends ChangeNotifier implements OutputClient {
     _poll = Timer.periodic(pollInterval, (_) => _tick(session));
     unawaited(_feed(session));
   }
+
+  /// The plan job for [_compute], built in a static function so the
+  /// closure holds only what it needs (an isolate cannot take the
+  /// controller with its stream subscriptions).
+  static RenderPlan Function() _planJob(
+    EventPass pass,
+    SafetySettings safety,
+    double from,
+    double leadIn,
+  ) => () => RenderPlan.from(pass, safety, songStart: from, leadIn: leadIn);
 
   Future<void> _feed(int session) async {
     final timeline = _timeline!;

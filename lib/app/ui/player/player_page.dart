@@ -13,6 +13,7 @@ import '../theme.dart';
 import 'profile_chip.dart';
 import 'scope_display.dart';
 import 'song_settings_page.dart';
+import '../widgets/tab_listenable_builder.dart';
 
 class PlayerPage extends StatelessWidget {
   final PlayerController player;
@@ -22,9 +23,9 @@ class PlayerPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
+    return TabListenableBuilder(
       listenable: Listenable.merge([player, player.arm, ?volume]),
-      builder: (context, _) {
+      builder: (context) {
         final busy = player.state == PlayerState.loading;
         final hasSong = player.song != null;
         final t = Theme.of(context).textTheme;
@@ -116,8 +117,7 @@ class PlayerPage extends StatelessWidget {
                     onScrubStart: busy ? null : player.beginScrub,
                     onScrub: busy ? null : player.scrubTo,
                     onScrubEnd: busy ? null : player.endScrub,
-                    audible: player.effectiveProfile.music.noteAudible,
-                    shownNote: _shownNote(player),
+                    music: player.effectiveProfile.music,
                   ),
                 ),
                 _Seek(player: player),
@@ -131,13 +131,6 @@ class PlayerPage extends StatelessWidget {
       },
     );
   }
-}
-
-/// Written note → where it plays before any folding: transpose + fit
-/// shift (both in the effective transpose) + channel octave.
-int Function(int, int) _shownNote(PlayerController player) {
-  final m = player.effectiveProfile.music;
-  return (ch, note) => note + m.transpose + 12 * m.octaveOf(ch);
 }
 
 class _Banner extends StatelessWidget {

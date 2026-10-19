@@ -16,6 +16,7 @@ import '../../player/player_controller.dart';
 import '../../storage/library_folder.dart';
 import '../../storage/recent_files.dart';
 import '../theme.dart';
+import '../widgets/tab_listenable_builder.dart';
 
 class LibraryPage extends StatelessWidget {
   final PlayerController player;
@@ -44,9 +45,9 @@ class LibraryPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
+    return TabListenableBuilder(
       listenable: Listenable.merge([player, ?recent, ?folder]),
-      builder: (context, _) {
+      builder: (context) {
         final textTheme = Theme.of(context).textTheme;
         final items = recent?.items ?? const <RecentFile>[];
         return Scaffold(
