@@ -35,7 +35,8 @@ class HelpPage extends StatelessWidget {
             'The app starts disarmed. Nothing is output until you arm. Stop '
             'silences the output at once and disarms. The app also stops and '
             'disarms when another app takes the audio, when the output '
-            'device changes and when headphones or the receiver disconnect.',
+            'device changes, when headphones or the receiver disconnect, and '
+            'when the screen is turned off. While armed the screen stays on.',
           ),
           h('How the coil uses the sound'),
           p(

@@ -12,9 +12,10 @@ import android.os.Build
 import android.os.IBinder
 
 /**
- * Keeps output running with the screen off (screens.md: background
- * playback): a foreground service with a media notification whose Stop
- * action silences the output and disarms. Runs while the app is armed
+ * Keeps output running while another app is in front (screens.md:
+ * background playback; the screen going off stops and disarms instead,
+ * user 2026-10-19): a foreground service with a media notification whose
+ * Stop action silences the output and disarms. Runs while the app is armed
  * (started on Arm, which is always in the foreground; stopped on disarm).
  * UNVERIFIED on a device until the user's test.
  */

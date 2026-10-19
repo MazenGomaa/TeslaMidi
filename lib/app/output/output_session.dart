@@ -105,6 +105,7 @@ class OutputSession {
     OutputEvent.deviceChange => 'Stopped: the audio output device changed.',
     OutputEvent.noisy => 'Stopped: audio output disconnected.',
     OutputEvent.notificationStop => 'Stopped from the notification.',
+    OutputEvent.screenOff => 'Stopped: the screen was turned off.',
     OutputEvent.fileOpened => null,
   };
 

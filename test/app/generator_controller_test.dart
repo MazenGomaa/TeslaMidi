@@ -291,6 +291,35 @@ void main() {
       }
     });
 
+    test('screen off (power button) stops whatever plays and disarms, '
+        'also when nothing plays (user 2026-10-19)', () async {
+      await load();
+      await player.play();
+      await play(9600);
+      expect(player.state, PlayerState.playing);
+      out.events$.add(OutputEvent.screenOff);
+      await pumpEventQueue();
+      expect(player.state, PlayerState.paused);
+      expect(player.message, 'Stopped: the screen was turned off.');
+      expect(arm.armed, isFalse);
+      expect(out.nativeArmed, isFalse);
+      expect(out.running, isFalse);
+      // Live and the generator stop the same way; armed idle disarms too.
+      for (final start in <Future<void> Function()>[
+        live.start,
+        gen.start,
+        () async {},
+      ]) {
+        await arm.arm();
+        await start();
+        out.events$.add(OutputEvent.screenOff);
+        await pumpEventQueue();
+        expect(live.running || gen.running, isFalse);
+        expect(arm.armed, isFalse);
+        expect(arm.disarmReason, 'Stopped: the screen was turned off.');
+      }
+    });
+
     test('Stop everywhere stops whichever source holds the output', () async {
       await arm.arm();
       await gen.start();

@@ -44,6 +44,6 @@ The **Stop** button and the **Arm** state are visible on every screen that can p
    - Same arm rules: needs Arm, 0.5 s of exact zero first, stops and disarms on focus loss, device change, noisy and the notification Stop.
    - Warning strip on every screen: only for settings that change music output (forced sample rate, a profile with a custom pulse shape).
 
-**Background playback:** a song keeps playing with the screen off, via a foreground service with a media notification that has a Stop action.
+**Background playback:** a song keeps playing while another app is in front, via a foreground service with a media notification ("Tesla MIDI: armed") that has a Stop action. **The screen going off (power button) stops and disarms** (user 2026-10-19); while armed the screen never times out on its own.
 
 **Out of scope until listed:** features from the user's current MIDI player app (`it.giccisw.midi`). See `STATUS.md` → Open items.

@@ -18,7 +18,10 @@ import android.os.Looper
  * (safety-engine.md §4, CLAUDE.md rule 7):
  * - audio-focus loss of any kind (never duck) → stop + disarm;
  * - output-device change → stop + disarm;
- * - ACTION_AUDIO_BECOMING_NOISY → stop + disarm.
+ * - ACTION_AUDIO_BECOMING_NOISY → stop + disarm;
+ * - ACTION_SCREEN_OFF → stop + disarm (user 2026-10-19: while armed the
+ *   screen stays on, so it only goes off by the power button; the app must
+ *   not keep playing then).
  *
  * The guard silences [output] itself first, then reports to Dart via [report].
  */
@@ -34,12 +37,15 @@ class OutputGuard(
 
     private val noisyReceiver = object : BroadcastReceiver() {
         override fun onReceive(ctx: Context, intent: Intent) {
-            if (intent.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) {
-                // Like every stop: disarm here too, not only via Dart (M1).
-                output.setArmed(false)
-                abandonFocus()
-                report("noisy")
+            val event = when (intent.action) {
+                AudioManager.ACTION_AUDIO_BECOMING_NOISY -> "noisy"
+                Intent.ACTION_SCREEN_OFF -> "screenOff"
+                else -> return
             }
+            // Like every stop: disarm here too, not only via Dart (M1).
+            output.setArmed(false)
+            abandonFocus()
+            report(event)
         }
     }
 
@@ -71,7 +77,10 @@ class OutputGuard(
     fun register() {
         outputDevices = currentOutputDevices()
         am.registerAudioDeviceCallback(deviceCallback, main)
-        val filter = IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
+        val filter = IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY).apply {
+            // Only deliverable to a receiver registered at runtime.
+            addAction(Intent.ACTION_SCREEN_OFF)
+        }
         // UNVERIFIED on device: system broadcasts reach a not-exported receiver.
         if (Build.VERSION.SDK_INT >= 33) {
             context.registerReceiver(noisyReceiver, filter, Context.RECEIVER_NOT_EXPORTED)

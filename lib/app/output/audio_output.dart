@@ -9,6 +9,9 @@ enum OutputEvent {
   deviceChange,
   fileOpened,
   notificationStop,
+
+  /// The screen went off (power button): stop and disarm (user 2026-10-19).
+  screenOff,
 }
 
 enum StartResult { ok, notArmed, noFocus }
