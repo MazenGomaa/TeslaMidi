@@ -179,8 +179,9 @@ class _ProfileEditorState extends State<ProfileEditor> {
     // "Highest above lowest" comes from validateProfile.
     if (onTime.text.trim().isNotEmpty) {
       final ot = _d(onTime);
-      if (ot == null || ot <= 0 || ot > 1000) {
-        out.add(const ProfileError('onTime', 'On-time must be 1–1000 µs.'));
+      // The range itself comes from validateProfile.
+      if (ot == null || ot <= 0) {
+        out.add(const ProfileError('onTime', 'Enter a number above 0.'));
       }
     }
     return out;
@@ -384,7 +385,8 @@ class _ProfileEditorState extends State<ProfileEditor> {
                 onTime,
                 'On-time (empty = not set)',
                 unit: 'µs',
-                range: 'Turns on the Max duty rule',
+                range:
+                    '${_allowed(SafetySettings.minOnTime, SafetySettings.maxOnTime, 1e6, ' µs')}; turns on the Max duty rule',
                 field: 'onTime',
               ),
               _field(

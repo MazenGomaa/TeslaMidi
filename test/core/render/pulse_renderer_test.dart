@@ -329,6 +329,69 @@ void main() {
       }
     });
 
+    test('through the KB0032 interrupter input (R10/C10 low-pass, C9 '
+        'high-pass, LM393 +50 mV with ≈ 50 mV hysteresis; Q-D2): one '
+        'trigger per pulse in both polarities, with or without codec '
+        'ringing, from 0.1 to 1.5 V peak', () {
+      final r = Random(91);
+      for (final rate in rates) {
+        final fir = firLowPass(sampleRate: rate);
+        for (final s in shapes()) {
+          final pr = PulseRenderer(s, rate);
+          final times = randomTrain(r, s, 40, maxGap: 0.004);
+          final raw = renderAll(pr, times);
+          for (final inverted in [false, true]) {
+            // Every level for the default shape (all built-ins); custom
+            // shapes from 0.4 V: a short lobe (W 100 µs, H 75 µs) inverted
+            // at 0.1 V never reaches +50 mV through τ ≈ 77 µs; the widest
+            // (W 1000 µs) misfires once at 1.5 V raw (found here, STATUS.md
+            // → Q-D2).
+            final peaks = s == PulseShape()
+                ? [0.1, 0.2, 0.4, 0.8, 1.0, 1.5]
+                : [0.4, 0.8, 1.0];
+            for (final peak in peaks) {
+              final v = [
+                for (final x in raw) (inverted ? -x : x) / s.amplitude * peak,
+              ];
+              for (final (name, sig) in [
+                ('raw', v),
+                ('codec', filter(v, fir)),
+              ]) {
+                final at = interrupterInput(sig, rate);
+                final trig = comparatorTriggers(at, upper: 0.05, lower: 0);
+                final why = '$s @ $rate, inverted $inverted, $peak V, $name';
+                expect(trig.length, times.length, reason: why);
+                // Normal fires on the +A step at the event; inverted on the
+                // −A → +L step W later. The input low-pass adds a delay that
+                // grows at low volume (slower approach to +50 mV); it must be
+                // the same for every pulse (no jitter: same pitch).
+                final delays = [
+                  for (var i = 0; i < times.length; i++)
+                    trig[i] - (times[i] + (inverted ? s.width : 0)) * rate,
+                ];
+                final lo = delays.reduce(min), hi = delays.reduce(max);
+                expect(hi - lo, lessThanOrEqualTo(2), reason: why);
+                // The codec model's pre-ringing may fire it a sample early.
+                expect(lo, greaterThanOrEqualTo(-2), reason: why);
+                expect(hi / rate, lessThan(0.0005), reason: why);
+              }
+            }
+          }
+          // Below the threshold nothing fires (50 mV, measured first pulses
+          // at 170 mVpp sine: issue-log.md).
+          final quiet = [for (final x in raw) x / s.amplitude * 0.04];
+          expect(
+            comparatorTriggers(
+              interrupterInput(quiet, rate),
+              upper: 0.05,
+              lower: 0,
+            ),
+            isEmpty,
+          );
+        }
+      }
+    });
+
     test('sanity: the low-pass really rings (≈ 9 % overshoot on a step)', () {
       final h = firLowPass(sampleRate: 48000);
       final step = [for (var i = 0; i < 400; i++) i < 200 ? 0.0 : 1.0];

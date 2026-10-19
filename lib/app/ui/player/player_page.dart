@@ -6,6 +6,8 @@ library;
 
 import 'package:flutter/material.dart' hide RepeatMode;
 
+import '../../../core/midi/channel_info.dart' show noteName;
+import '../../../core/midi/midi_song.dart';
 import '../../../core/profile/song_settings.dart';
 import '../../output/volume_guard.dart';
 import '../../player/player_controller.dart';
@@ -119,6 +121,10 @@ class PlayerPage extends StatelessWidget {
                     onScrub: busy ? null : player.scrubTo,
                     onScrubEnd: busy ? null : player.endScrub,
                     music: player.effectiveProfile.music,
+                    colorByTrack: player.songSettings.colorByTrack,
+                    onNoteLongPress: busy
+                        ? null
+                        : (n) => _noteSheet(context, player, n),
                   ),
                 ),
                 _Seek(player: player),
@@ -416,3 +422,95 @@ class _Meter extends StatelessWidget {
     );
   }
 }
+
+/// Long-press on a note (user 2026-10-19): which track and channel it is
+/// from, with Mute / Solo for that track (drag still seeks).
+Future<void> _noteSheet(
+  BuildContext context,
+  PlayerController player,
+  NoteSpan n,
+) => showModalBottomSheet<void>(
+  context: context,
+  builder: (c) => ListenableBuilder(
+    listenable: player,
+    builder: (c, _) {
+      final s = player.songSettings;
+      final info = player.tracks.where((t) => t.track == n.track).firstOrNull;
+      final trackName = info?.label ?? 'Track ${n.track + 1}';
+      final muted = s.mutedTracks.contains(n.track);
+      final solo = s.soloTracks.contains(n.track);
+      Set<int> toggled(Set<int> set, bool on) =>
+          on ? {...set, n.track} : ({...set}..remove(n.track));
+      Widget button(String label, bool on, Key key, SongSettings next) =>
+          Expanded(
+            child: OutlinedButton(
+              key: key,
+              style: OutlinedButton.styleFrom(
+                backgroundColor: on ? Tokens.legend : null,
+                foregroundColor: on ? Tokens.panel : Tokens.legend,
+              ),
+              onPressed: () => player.setSongSettings(next),
+              child: Text(label),
+            ),
+          );
+      return SafeArea(
+        child: Padding(
+          key: const Key('noteSheet'),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 12,
+                    height: 12,
+                    decoration: BoxDecoration(
+                      color: s.colorByTrack
+                          ? Tokens.track(n.track)
+                          : Tokens.channel(n.channel),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Track ${n.track + 1} · $trackName · ch ${n.channel + 1}',
+                      key: const Key('noteSheetTitle'),
+                      style: Theme.of(c).textTheme.titleMedium,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '${noteName(n.note)} as written, ${formatTime(n.start / player.passTempo)}',
+                style: Theme.of(c).textTheme.bodySmall,
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  button(
+                    'Mute track',
+                    muted,
+                    const Key('noteMuteTrack'),
+                    s.copyWith(mutedTracks: toggled(s.mutedTracks, !muted)),
+                  ),
+                  const SizedBox(width: 8),
+                  button(
+                    'Solo track',
+                    solo,
+                    const Key('noteSoloTrack'),
+                    s.copyWith(soloTracks: toggled(s.soloTracks, !solo)),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  ),
+);

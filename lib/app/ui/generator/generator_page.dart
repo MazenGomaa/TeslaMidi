@@ -364,6 +364,17 @@ class _FrequencyBar extends StatelessWidget {
   static final double _lo = math.log(GeneratorSettings.minFrequency);
   static final double _hi = math.log(GeneratorSettings.maxFrequency);
 
+  /// Horizontal inset of the slider track (= overlay radius).
+  static const double _inset = 14;
+  static const _ticks = [
+    (0.1, '0.1'),
+    (1.0, '1'),
+    (10.0, '10'),
+    (100.0, '100'),
+    (1000.0, '1k'),
+    (5000.0, '5k Hz'),
+  ];
+
   @override
   Widget build(BuildContext context) {
     final s = gen.settings;
@@ -383,18 +394,55 @@ class _FrequencyBar extends StatelessWidget {
         );
     return Column(
       children: [
+        // Logarithmic on purpose: equal travel per octave, so 0.1 Hz and
+        // 5 kHz both fit (user 2026-10-19 chose option A: keep it, label
+        // it). The track and the labels share one inset.
+        SliderTheme(
+          data: SliderTheme.of(context).copyWith(
+            overlayShape: const RoundSliderOverlayShape(overlayRadius: _inset),
+            trackShape: const RectangularSliderTrackShape(),
+          ),
+          child: SizedBox(
+            height: 28,
+            child: Slider(
+              key: const Key('genSlider'),
+              min: _lo,
+              max: _hi,
+              value: math.log(s.frequency).clamp(_lo, _hi),
+              onChanged: (v) {
+                final f = math.exp(v);
+                // Round to 3 significant digits while dragging.
+                final p = math.pow(10, (math.log(f) / math.ln10).floor() - 2);
+                set((f / p).roundToDouble() * p);
+              },
+            ),
+          ),
+        ),
         SizedBox(
-          height: 32,
-          child: Slider(
-            key: const Key('genSlider'),
-            min: _lo,
-            max: _hi,
-            value: math.log(s.frequency).clamp(_lo, _hi),
-            onChanged: (v) {
-              final f = math.exp(v);
-              // Round to 3 significant digits while dragging.
-              final p = math.pow(10, (math.log(f) / math.ln10).floor() - 2);
-              set((f / p).roundToDouble() * p);
+          key: const Key('genSliderTicks'),
+          height: 14,
+          child: LayoutBuilder(
+            builder: (context, c) {
+              final w = c.maxWidth - 2 * _inset;
+              return Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  for (final (f, label) in _ticks)
+                    Positioned(
+                      left: _inset + (math.log(f) - _lo) / (_hi - _lo) * w - 20,
+                      width: 40,
+                      child: Text(
+                        label,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: Tokens.legendDim,
+                          fontFeatures: tabular,
+                        ),
+                      ),
+                    ),
+                ],
+              );
             },
           ),
         ),

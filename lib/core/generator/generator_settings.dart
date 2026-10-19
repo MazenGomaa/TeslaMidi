@@ -205,6 +205,12 @@ class GeneratorSettings {
       'Pass-through needs the on-time set (Limits).',
     if (passThroughActive && !polarityChecked)
       'Pass-through: confirm the polarity on the scope first.',
+    // Q-S4 (2026-10-19): a pass-through interrupter would stay on for the
+    // waveform's whole high part, not the counted on-time, so the duty
+    // limit would be wrong: refused instead of silently ignored.
+    if (passThrough && mode == GenMode.waveform)
+      'Pass-through cannot be used with a waveform: switch to Pulses or '
+          'turn pass-through off.',
   ];
 
   /// Shown on the page, not blocking.
@@ -217,8 +223,12 @@ class GeneratorSettings {
           'output; Bluetooth codecs smear the width.',
     if (passThroughActive && shape.width < 100e-6)
       'Pulse width below 100 µs: a Bluetooth codec may not pass it at all.',
-    if (passThrough && mode == GenMode.waveform)
-      'Pass-through applies to pulse mode only.',
+    // Q-S5 (2026-10-19): a slow slope through the threshold can trigger the
+    // comparator more than once per cycle (UNVERIFIED on the coil).
+    if (mode == GenMode.waveform &&
+        (waveform == TestWaveform.sine || waveform == TestWaveform.triangle))
+      'Sine and triangle may fire more than once per cycle; the extra '
+          'bursts are not counted by the limits. Square or saw are safer.',
   ];
 
   GeneratorSettings copyWith({

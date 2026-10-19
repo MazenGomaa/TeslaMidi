@@ -270,10 +270,26 @@ void main() {
       expect(p.fold<double>(0, (a, b) => a + b), closeTo(0, 1e-6));
     });
 
-    test('pass-through is ignored in waveform mode', () {
+    test('pass-through is refused in waveform mode (Q-S4)', () {
       const s = GeneratorSettings(passThrough: true, mode: GenMode.waveform);
-      expect(s.blockers, isEmpty);
       expect(s.passThroughActive, isFalse);
+      expect(s.blockers.single, contains('cannot be used with a waveform'));
+      expect(s.copyWith(passThrough: false).blockers, isEmpty);
+    });
+
+    test('sine and triangle warn about extra triggers (Q-S5)', () {
+      for (final w in TestWaveform.values) {
+        final s = GeneratorSettings(mode: GenMode.waveform, waveform: w);
+        final warned = s.warnings.any((x) => x.contains('more than once'));
+        expect(
+          warned,
+          w == TestWaveform.sine || w == TestWaveform.triangle,
+          reason: '$w',
+        );
+      }
+      // Pulse mode never shows it.
+      const p = GeneratorSettings(waveform: TestWaveform.sine);
+      expect(p.warnings.any((x) => x.contains('more than once')), isFalse);
     });
 
     test('custom shape keeps the normal shape for normal widths', () {

@@ -52,9 +52,17 @@ class SettingsPage extends StatelessWidget {
               Text('Output', style: t.titleMedium),
               const SizedBox(height: 8),
               Text(
-                'The pulse must reach the interrupter going up first. Use '
-                'Inverted if your receiver flips it (check with a scope).',
+                'Choose the setting where the coil fires once per pulse at '
+                'the lowest volume. Most Bluetooth receivers need Inverted.',
                 style: t.bodySmall,
+              ),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  key: const Key('polarityHelp'),
+                  onPressed: () => _polarityHelp(context),
+                  child: const Text('How to choose'),
+                ),
               ),
               const SizedBox(height: 8),
               SegmentedButton<OutputPolarity>(
@@ -259,3 +267,30 @@ class SettingsPage extends StatelessWidget {
     );
   }
 }
+
+/// The polarity guide as a sheet (the same text as in Help).
+Future<void> _polarityHelp(BuildContext context) => showModalBottomSheet<void>(
+  context: context,
+  isScrollControlled: true,
+  builder: (c) => SafeArea(
+    child: ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.of(c).size.height * 0.75,
+      ),
+      child: ListView(
+        key: const Key('polarityGuide'),
+        shrinkWrap: true,
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+        children: [
+          Text(
+            'Choosing the polarity',
+            style: Theme.of(c).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 8),
+          for (final s in polarityGuide)
+            Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(s)),
+        ],
+      ),
+    ),
+  ),
+);

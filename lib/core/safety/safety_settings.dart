@@ -20,6 +20,11 @@ class SafetySettings {
   static const double minMaxDuty = 0.005;
   static const double maxMaxDuty = 0.10;
 
+  /// On-time hard range (user approval 2026-10-19, open item Q-S3): the
+  /// interrupter's real burst length; it feeds the duty limit.
+  static const double minOnTime = 10e-6;
+  static const double maxOnTime = 300e-6;
+
   /// Settle margin S after a pulse (signal-design.md §3), fixed.
   static const double settleMargin = 50e-6;
 
@@ -36,7 +41,7 @@ class SafetySettings {
   final double maxDuty;
 
   /// Interrupter on-time per burst (seconds), profile Advanced. Null = unset.
-  /// UNVERIFIED / open item Q-S3: no hard range is specified yet.
+  /// Hard range [minOnTime]–[maxOnTime] (Q-S3, 2026-10-19).
   final double? onTime;
 
   const SafetySettings({
@@ -120,7 +125,9 @@ class SafetySettings {
       ),
       minGap: clamp('Minimum gap', minGap, minMinGap, maxMinGap, 'ms', 1e3),
       maxDuty: clamp('Max duty', maxDuty, minMaxDuty, maxMaxDuty, '%', 100),
-      onTime: validOnTime(onTime),
+      onTime: validOnTime(onTime) == null
+          ? null
+          : clamp('On-time', onTime!, minOnTime, maxOnTime, 'µs', 1e6),
     );
     if (onTime != null && s.onTime == null) {
       notes.add('On-time ${_fmt(onTime * 1e6)} µs is not valid; not set.');

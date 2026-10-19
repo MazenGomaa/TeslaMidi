@@ -32,6 +32,7 @@ class _Instance implements HeldNote {
   @override
   final double start;
   double release;
+  final int track;
 
   _Instance(
     this.id,
@@ -40,6 +41,7 @@ class _Instance implements HeldNote {
     this.velocity,
     this.start,
     this.release,
+    this.track,
   );
 }
 
@@ -92,13 +94,17 @@ class VoiceSegment {
   final double start;
   final double end;
   final double frequency;
+
+  /// File track of the note (colour by track, long-press info).
+  final int track;
   const VoiceSegment(
     this.note,
     this.channel,
     this.start,
     this.end,
-    this.frequency,
-  );
+    this.frequency, {
+    this.track = 0,
+  });
 }
 
 /// Bursts plus the voice segments that produced them.
@@ -192,7 +198,16 @@ void _run(
   void close(_Instance inst, double end, _Voice v) {
     final s = since.remove(inst);
     if (s != null && end > s) {
-      voiced.add(VoiceSegment(inst.note, inst.channel, s, end, v.frequency));
+      voiced.add(
+        VoiceSegment(
+          inst.note,
+          inst.channel,
+          s,
+          end,
+          v.frequency,
+          track: inst.track,
+        ),
+      );
     }
   }
 
@@ -315,6 +330,7 @@ List<_Instance> _instances(MidiSong song, MusicSettings settings) {
       n.velocity,
       n.start / settings.tempo,
       releaseTime(n) / settings.tempo,
+      n.track,
     );
     // Re-striking the same pitch on the same channel ends the previous
     // instance (no doubled voice for one key).

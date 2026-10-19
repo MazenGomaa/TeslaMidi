@@ -39,6 +39,23 @@ void main() {
       expect(g.segments.single.note, 93); // the written note
     });
 
+    test('segments carry the file track (colour by track)', () {
+      final a = TrackBuilder()
+        ..noteOn(0, 0, 72, 100)
+        ..noteOff(tpq, 0, 72);
+      final b = TrackBuilder()
+        ..noteOn(tpq * 2, 0, 48, 100)
+        ..noteOff(tpq, 0, 48);
+      final s = parseMidi(
+        smf(format: 1, division: tpq, tracks: [a.build(), b.build()]),
+      );
+      final g = generate(s, wide);
+      expect(
+        [for (final x in g.segments) (x.note, x.track)],
+        [(72, 0), (48, 1)],
+      );
+    });
+
     test('a note that never gets a voice has no segment', () {
       final t = TrackBuilder()
         ..noteOn(0, 0, 69, 100)

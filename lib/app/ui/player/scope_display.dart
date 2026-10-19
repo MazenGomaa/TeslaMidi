@@ -46,6 +46,12 @@ class ScopeDisplay extends StatefulWidget {
   /// True while the user drags (shows the time at the play-head).
   final bool scrubbing;
 
+  /// Colour notes by file track instead of by channel.
+  final bool colorByTrack;
+
+  /// Long-press on a note (user 2026-10-19): the note under the finger.
+  final ValueChanged<NoteSpan>? onNoteLongPress;
+
   const ScopeDisplay({
     super.key,
     required this.song,
@@ -60,6 +66,8 @@ class ScopeDisplay extends StatefulWidget {
     this.onScrub,
     this.onScrubEnd,
     this.scrubbing = false,
+    this.colorByTrack = false,
+    this.onNoteLongPress,
   });
 
   @override
@@ -168,9 +176,46 @@ class _ScopeDisplayState extends State<ScopeDisplay>
                 _dragFrom = null;
                 widget.onScrubEnd?.call();
               },
+        onLongPressStart: widget.onNoteLongPress == null
+            ? null
+            : (d) {
+                final n = _noteAt(
+                  d.localPosition,
+                  Size(c.maxWidth, c.maxHeight),
+                );
+                if (n != null) widget.onNoteLongPress!(n);
+              },
         child: _body(),
       ),
     );
+  }
+
+  /// The note drawn under [p] (same geometry as the painter), else the
+  /// nearest note sounding at that time within two rows.
+  NoteSpan? _noteAt(Offset p, Size size) {
+    final song = widget.song;
+    final d = _data;
+    if (song == null || d == null || song.notes.isEmpty) return null;
+    final rollHeight = size.height - _RollPainter.stripHeight;
+    if (p.dy > rollHeight) return null;
+    final t0 = _pos.value - widget.window * 0.25;
+    final t = t0 + p.dx / size.width * widget.window;
+    final rowH = rollHeight / (d.hi - d.lo + 1);
+    final row = d.hi - (p.dy / rowH).floor();
+    NoteSpan? best;
+    var bestD = 3;
+    for (var i = 0; i < song.notes.length; i++) {
+      final n = song.notes[i];
+      final a = n.start / widget.tempo, b = n.end / widget.tempo;
+      if (a > t + 0.05) break; // sorted by start
+      if (b < t - 0.05) continue;
+      final dist = (d.shown[i] - row).abs();
+      if (dist < bestD) {
+        bestD = dist;
+        best = n;
+      }
+    }
+    return best;
   }
 
   Widget _body() {
@@ -186,6 +231,7 @@ class _ScopeDisplayState extends State<ScopeDisplay>
                 key: const Key('scope'),
                 painter: _RollPainter(
                   data: _data!,
+                  colorByTrack: widget.colorByTrack,
                   tempo: widget.tempo,
                   segments: widget.segments,
                   graph: widget.graph,
@@ -365,6 +411,7 @@ int _playedNote(VoiceSegment s) =>
 
 class _RollPainter extends CustomPainter {
   final _RollData data;
+  final bool colorByTrack;
   final double tempo;
   final List<VoiceSegment> segments;
   final BpsGraph? graph;
@@ -373,6 +420,7 @@ class _RollPainter extends CustomPainter {
 
   _RollPainter({
     required this.data,
+    required this.colorByTrack,
     required this.tempo,
     required this.segments,
     required this.graph,
@@ -440,7 +488,9 @@ class _RollPainter extends CustomPainter {
         final a = n.start / tempo, b = n.end / tempo;
         if (b < t0) continue;
         if (a > tEnd) break;
-        final col = Tokens.channel(n.channel);
+        final col = colorByTrack
+            ? Tokens.track(n.track)
+            : Tokens.channel(n.channel);
         fill.color = data.audible[i]
             ? Tokens.faded(col)
             : col.withValues(alpha: 0.12);
@@ -467,7 +517,9 @@ class _RollPainter extends CustomPainter {
         final seg = segments[i];
         if (seg.end < t0) continue;
         if (seg.start > tEnd) break;
-        fill.color = Tokens.channel(seg.channel);
+        fill.color = colorByTrack
+            ? Tokens.track(seg.track)
+            : Tokens.channel(seg.channel);
         canvas.drawRect(
           Rect.fromLTWH(
             x(seg.start),
@@ -529,6 +581,7 @@ class _RollPainter extends CustomPainter {
   @override
   bool shouldRepaint(_RollPainter old) =>
       !identical(old.data, data) ||
+      old.colorByTrack != colorByTrack ||
       old.position != position ||
       old.segments != segments ||
       old.graph != graph ||

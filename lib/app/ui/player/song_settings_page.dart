@@ -145,8 +145,29 @@ class SongSettingsPage extends StatelessWidget {
                 section('Tracks'),
                 Text(
                   'Mute or solo one part of the file. A note plays only if '
-                  'its channel and its track both play.',
+                  'its channel and its track both play. Long-press a note on '
+                  'the player\'s display to see its track.',
                   style: t.bodySmall,
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    const Expanded(child: Text('Colour notes by')),
+                    SegmentedButton<bool>(
+                      key: const Key('colorBy'),
+                      showSelectedIcon: false,
+                      style: const ButtonStyle(
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      segments: const [
+                        ButtonSegment(value: false, label: Text('Channel')),
+                        ButtonSegment(value: true, label: Text('Track')),
+                      ],
+                      selected: {s.colorByTrack},
+                      onSelectionChanged: (v) =>
+                          set(s.copyWith(colorByTrack: v.single)),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 6),
                 for (final tr in player.tracks) ...[
@@ -442,6 +463,15 @@ class _TrackCard extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(10, 8, 6, 8),
         child: Row(
           children: [
+            Container(
+              width: 10,
+              height: 10,
+              margin: const EdgeInsets.only(right: 6),
+              decoration: BoxDecoration(
+                color: Tokens.track(tr),
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

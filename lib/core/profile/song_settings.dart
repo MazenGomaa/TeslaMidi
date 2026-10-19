@@ -61,6 +61,10 @@ class SongSettings {
   final Set<int> soloTracks;
   final RepeatMode repeat;
 
+  /// Note display colours: by track instead of by channel (user
+  /// 2026-10-19: which track is a note from?).
+  final bool colorByTrack;
+
   /// A–B loop points in song seconds (at tempo 100 %).
   final double? loopA;
   final double? loopB;
@@ -80,6 +84,7 @@ class SongSettings {
     this.mutedTracks = const {},
     this.soloTracks = const {},
     this.repeat = RepeatMode.off,
+    this.colorByTrack = false,
     this.loopA,
     this.loopB,
   });
@@ -99,6 +104,7 @@ class SongSettings {
     Set<int>? mutedTracks,
     Set<int>? soloTracks,
     RepeatMode? repeat,
+    bool? colorByTrack,
     Object? loopA = _keep,
     Object? loopB = _keep,
   }) => SongSettings(
@@ -116,6 +122,7 @@ class SongSettings {
     mutedTracks: mutedTracks ?? this.mutedTracks,
     soloTracks: soloTracks ?? this.soloTracks,
     repeat: repeat ?? this.repeat,
+    colorByTrack: colorByTrack ?? this.colorByTrack,
     loopA: identical(loopA, _keep) ? this.loopA : loopA as double?,
     loopB: identical(loopB, _keep) ? this.loopB : loopB as double?,
   );
@@ -152,6 +159,7 @@ class SongSettings {
     if (mutedTracks.isNotEmpty) 'mutedTracks': mutedTracks.toList()..sort(),
     if (soloTracks.isNotEmpty) 'soloTracks': soloTracks.toList()..sort(),
     'repeat': repeat.name,
+    if (colorByTrack) 'colorBy': 'track',
     if (loopA != null) 'loopA': loopA,
     if (loopB != null) 'loopB': loopB,
   };
@@ -222,6 +230,7 @@ class SongSettings {
         (r) => r.name == j['repeat'],
         orElse: () => RepeatMode.off,
       ),
+      colorByTrack: j['colorBy'] == 'track',
       loopA: pos(j['loopA']),
       loopB: pos(j['loopB']),
     );

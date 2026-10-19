@@ -310,6 +310,18 @@ List<ProfileError> validateProfile(Profile p) {
     100,
     '%',
   );
+  final onTime = s.onTime;
+  if (onTime != null) {
+    range(
+      'onTime',
+      'On-time',
+      onTime,
+      SafetySettings.minOnTime,
+      SafetySettings.maxOnTime,
+      1e6,
+      'µs',
+    );
+  }
   final needed = p.shape.length + SafetySettings.settleMargin;
   if (s.minGap < needed - 1e-12) {
     errors.add(

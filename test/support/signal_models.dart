@@ -82,3 +82,38 @@ List<double> risingCrossings(List<double> s, double level) {
   }
   return out;
 }
+
+/// The KB0032 interrupter's audio input (interrupter schematic,
+/// `docs/schematic-notes.md` 93–111 and `issue-log.md`; values from the
+/// user's drawing and measured caps, rated LIKELY there): J1 → R10 15 kΩ
+/// with C10 ≈ 5.1 nF to ground (low-pass, τ ≈ 76.5 µs, ≈ 2.1 kHz) → C9
+/// ≈ 500 nF into the comparator's bias network (≈ 20.7 kΩ: high-pass,
+/// τ ≈ 10.3 ms, ≈ 15 Hz). [volts] is the input in volts (sample-and-hold
+/// between samples, as a DAC holds them); the result is the voltage at the
+/// comparator input relative to its 2.5 V bias, one value per input sample
+/// (taken at the sample's end). Each sample is integrated in [substeps]
+/// exact steps. Loading of the low-pass by the high-pass is ignored (the
+/// 20.7 kΩ is in series with 500 nF, ≫ C10, at the frequencies that matter;
+/// UNVERIFIED approximation, open item Q-D2).
+List<double> interrupterInput(
+  List<double> volts,
+  int sampleRate, {
+  double lowPassTau = 15e3 * 5.1e-9,
+  double highPassTau = 20.7e3 * 500e-9,
+  int substeps = 8,
+}) {
+  final dt = 1 / (sampleRate * substeps);
+  final aLp = math.exp(-dt / lowPassTau);
+  final aHp = math.exp(-dt / highPassTau);
+  final out = List<double>.filled(volts.length, 0);
+  var lp = 0.0, hp = 0.0, lpPrev = 0.0;
+  for (var i = 0; i < volts.length; i++) {
+    for (var k = 0; k < substeps; k++) {
+      lp = volts[i] + (lp - volts[i]) * aLp;
+      hp = aHp * (hp + lp - lpPrev);
+      lpPrev = lp;
+    }
+    out[i] = hp;
+  }
+  return out;
+}

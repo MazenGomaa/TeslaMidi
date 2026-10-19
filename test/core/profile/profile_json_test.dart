@@ -126,6 +126,18 @@ void main() {
     },
   );
 
+  test('on-time outside 10–300 µs blocks saving and is clamped on import '
+      '(Q-S3)', () {
+    final p = builtInProfiles.first;
+    final bad = p.copyWith(safety: p.safety.copyWith(onTime: 500e-6));
+    expect(validateProfile(bad).single.field, 'onTime');
+    final j = jsonDecode(encodeProfile(bad)) as Map<String, Object?>;
+    final r = decodeProfile(jsonEncode(j));
+    expect(r.profile.safety.onTime, closeTo(300e-6, 1e-12));
+    expect(r.notes.any((n) => n.contains('On-time')), isTrue);
+    expect(validateProfile(r.profile), isEmpty);
+  });
+
   test('editor validation: gap shorter than the pulse blocks saving', () {
     final bad = Profile(
       name: 'x',

@@ -201,12 +201,47 @@ void main() {
     );
     expect(find.text('Melody'), findsWidgets);
     expect(find.byKey(const Key('track0')), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const Key('trackMute1')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('trackMute1')));
     await settle(tester);
     expect(selected(tester, 'trackMute1'), isTrue);
     await tester.tap(find.byKey(const Key('trackSolo0')));
     await settle(tester);
     expect(selected(tester, 'trackSolo0'), isTrue);
+    // Colour by track (user 2026-10-19).
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('colorBy')),
+      -200,
+      scrollable: find
+          .descendant(of: list, matching: find.byType(Scrollable))
+          .first,
+    );
+    await tester.tap(find.text('Track').last);
+    await settle(tester);
+    expect(
+      tester
+          .widget<SegmentedButton<bool>>(find.byKey(const Key('colorBy')))
+          .selected,
+      {true},
+    );
+    // Back to the player: long-press the melody note (top row) for its
+    // track; Mute there mutes the track.
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    final scope = find.byKey(const Key('scopeDrag'));
+    final box = tester.getRect(scope);
+    await tester.longPressAt(
+      Offset(box.left + box.width * 0.3, box.top + (box.height - 36) * 0.06),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<Text>(find.byKey(const Key('noteSheetTitle'))).data,
+      'Track 1 · Melody · ch 1',
+    );
+    await tester.tap(find.byKey(const Key('noteMuteTrack')));
+    await settle(tester);
+    expect(selected(tester, 'noteMuteTrack'), isTrue);
     await unmount(tester);
   });
 

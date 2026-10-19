@@ -12,6 +12,27 @@ const requiredSafetyText =
     'the coil). Other apps\' sounds also reach the coil and bypass these '
     'limits.';
 
+/// How to choose the output polarity (open item, user 2026-10-19): shown in
+/// Help and from Settings → Output → "How to choose".
+const polarityGuide = <String>[
+  'The interrupter fires when the audio goes up through its threshold. '
+      'The app\'s pulse goes up first, then down. Some Bluetooth receivers '
+      'flip the signal, so the pulse arrives down first: then choose '
+      'Inverted. Your first receiver needed Inverted.',
+  'With a scope: play Library → Test files → Single pulse every second and '
+      'look at the interrupter\'s audio input. It must show a short step up '
+      'first, then the dip. Down first: switch the setting. Then check the '
+      'interrupter output: exactly one burst per pulse.',
+  'Without a scope (coil power OFF, interrupter on): play the single '
+      'pulses at the lowest volume and raise the volume one step at a time '
+      'until the interrupter fires every second (watch its fiber-optic LED). '
+      'Note that volume, switch the polarity and repeat. The setting that '
+      'fires at the lower volume is the right one: the wrong one fires on '
+      'the smaller second step, needs more volume and is often jittery.',
+  'Check again after changing the receiver, the phone or the cable: the '
+      'setting belongs to that chain, not to the coil.',
+];
+
 class HelpPage extends StatelessWidget {
   const HelpPage({super.key});
 
@@ -74,11 +95,7 @@ class HelpPage extends StatelessWidget {
             'running the coil.',
           ),
           h('Output polarity'),
-          p(
-            'The pulse must reach the interrupter going up first. Some '
-            'Bluetooth receivers flip the signal: check with a scope and pick '
-            'Inverted if yours does.',
-          ),
+          for (final s in polarityGuide) p(s),
           h('Bluetooth and phone settings'),
           p(
             'Turn off the equaliser, Dolby and other sound enhancement. Turn '

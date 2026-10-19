@@ -63,6 +63,22 @@ void main() {
       expect(s.peakRate, closeTo(1666.67, 0.01));
     });
 
+    test('on-time is clamped to 10–300 µs with a note (Q-S3)', () {
+      ClampResult c(double t) => SafetySettings.clamped(
+        maxBps: 400,
+        allowance: 0.02,
+        minGap: 0.0006,
+        onTime: t,
+      );
+      expect(c(5e-6).settings.onTime, SafetySettings.minOnTime);
+      expect(c(5e-6).notes.single, contains('On-time'));
+      expect(c(500e-6).settings.onTime, SafetySettings.maxOnTime);
+      expect(c(124e-6).settings.onTime, 124e-6);
+      expect(c(124e-6).notes, isEmpty);
+      expect(SafetySettings.minOnTime, 10e-6);
+      expect(SafetySettings.maxOnTime, 300e-6);
+    });
+
     test('a zero, negative or NaN on-time is "not set", never a duty limit '
         'that adds tokens (review M2)', () {
       for (final bad in [0.0, -100e-6, double.nan, double.infinity]) {

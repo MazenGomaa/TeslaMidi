@@ -45,6 +45,10 @@ void main() {
     );
     final back = SongSettings.fromJson(s.toJson());
     expect(back.toJson(), s.toJson());
+    // Colour by track (2026-10-19): saved only when on; default channel.
+    const byTrack = SongSettings(colorByTrack: true);
+    expect(SongSettings.fromJson(byTrack.toJson()).colorByTrack, isTrue);
+    expect(SongSettings.fromJson(const {}).colorByTrack, isFalse);
     final bad = SongSettings.fromJson({
       'transpose': 99,
       'tempo': 9,

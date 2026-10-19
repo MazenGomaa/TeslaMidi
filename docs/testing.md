@@ -25,6 +25,7 @@
   - on the raw output, for T from 5 % to 50 % of the pulse amplitude;
   - after a **codec-like low-pass** (linear-phase FIR, cutoff ≈ 16 kHz, so it rings like a lossy codec), for T from 10 % to 50 %.
   - Use H = T (lower trip at bias), as in the source project's interrupter (UNVERIFIED, `hardware.md`).
+  - Through the **KB0032 interrupter input** (R10/C10 ≈ 2.1 kHz low-pass, C9 ≈ 15 Hz high-pass, LM393 +50 mV with ≈ 50 mV hysteresis; Q-D2, values from the interrupter schematic): one trigger per pulse in both polarities from 0.1 to 1.5 V peak for the default pulse (custom shapes from 0.4 to 1 V), raw and after the codec low-pass; constant delay (spread ≤ 2 samples); nothing below the threshold.
 - Fractional edge: for a note between whole-sample periods, the mean interval between rendered edges matches the note period to within 1 µs over a long run.
 - Fractional edge, per edge: after the codec-like low-pass, every edge is within 2 µs of its event time (the mean-interval check alone also passes with whole-sample edges).
 - Output polarity: inverted output is the exact negation (silence stays +0.0); inverted output through an inverting receiver fires once per pulse at the event time.

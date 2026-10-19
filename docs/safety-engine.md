@@ -10,6 +10,7 @@ All limits act on **pulse events** before audio is rendered, in every mode: file
 | **Burst allowance** (token-bucket size, expressed as time at Max BPS) | normal UI | 20 ms | 5–100 ms |
 | **Minimum gap** between burst starts | normal UI | **0.6 ms** | **0.3–20 ms**, and ≥ pulse length P + settle margin S (§2) |
 | Max duty % (only when on-time is set) | profile editor → Advanced; Generator → Limits | 5 % | 0.5–10 % |
+| On-time (the interrupter's burst length; turns on the duty rule) | profile editor → Advanced; Generator → Limits | not set | **10–300 µs** (user approval 2026-10-19, Q-S3); ≤ 0 / NaN = not set |
 
 Hard ranges are enforced in the core, not only in the UI: values outside them are clamped when a profile is loaded or imported, and the clamp is reported.
 

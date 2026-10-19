@@ -76,7 +76,7 @@ Square, sawtooth, triangle and sine, **one voice only**, for comparison and trou
 Expected results, to explain in the help screen:
 - **Square:** works (one fast crossing per cycle).
 - **Saw:** works.
-- **Triangle / sine:** slow crossings; codec noise near the threshold can double-fire.
+- **Triangle / sine:** slow crossings; codec noise near the threshold can double-fire. The Generator shows a warning for them (Q-S5, 2026-10-19), and pass-through is refused in waveform mode (Q-S4): a pass-through interrupter would stay on for the wave's high part, not the counted on-time.
 
 On a fixed-burst coil, all four sound the same pitch. The pulse train is the default and recommended mode.
 
