@@ -89,9 +89,11 @@ class LiveSynth {
   final Map<_Held, _Voice> _voices = {};
   final List<_Voice> _freed = [];
 
-  /// Accepted pulse times still needed for rendering (a pulse can spill into
-  /// the next chunk), and those of the last second for the meter.
-  final List<double> _recent = [];
+  /// Accepted pulses still needed for rendering (a pulse can spill into the
+  /// next chunk), each with the renderer it started with: a profile or
+  /// polarity change never re-shapes a pulse that is still sounding (review
+  /// H3). Plus the pulse times of the last second for the meter.
+  final List<({double time, PulseRenderer renderer})> _recent = [];
   final Queue<double> _lastSecond = Queue();
 
   /// The last [logSize] safety decisions (developer options: raw event log).
@@ -288,17 +290,45 @@ class LiveSynth {
       log.add((time: b, verdict: verdict));
       if (log.length > logSize) log.removeFirst();
       if (verdict == Verdict.accepted) {
-        _recent.add(b);
+        _recent.add((time: b, renderer: _renderer));
         _lastSecond.add(b);
       }
     }
-    final out = _renderer.render(_recent, _frame, frames);
+    final out = _renderPulses(frames);
     _frame += frames;
     // Keep only pulses that can still reach the next chunk.
-    final keepFrom = now - _profile.shape.length - 1 / sampleRate;
-    _recent.removeWhere((x) => x < keepFrom);
+    final margin = 1 / sampleRate;
+    _recent.removeWhere((p) => p.time < now - p.renderer.shape.length - margin);
     while (_lastSecond.isNotEmpty && _lastSecond.first < now - 1) {
       _lastSecond.removeFirst();
+    }
+    return out;
+  }
+
+  /// Each run of pulses with the same renderer is rendered by it (the gap
+  /// rule keeps pulses from overlapping).
+  Float32List _renderPulses(int frames) {
+    final first = _recent.isEmpty ? null : _recent.first.renderer;
+    if (first == null || _recent.every((p) => identical(p.renderer, first))) {
+      return (first ?? _renderer).render(
+        [for (final p in _recent) p.time],
+        _frame,
+        frames,
+      );
+    }
+    final out = Float32List(frames);
+    var i = 0;
+    while (i < _recent.length) {
+      final r = _recent[i].renderer;
+      final times = <double>[];
+      while (i < _recent.length && identical(_recent[i].renderer, r)) {
+        times.add(_recent[i].time);
+        i++;
+      }
+      final part = r.render(times, _frame, frames);
+      for (var n = 0; n < frames; n++) {
+        if (part[n] != 0) out[n] = part[n];
+      }
     }
     return out;
   }

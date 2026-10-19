@@ -58,7 +58,6 @@ void main() {
     );
     midi = FakeMidi();
     live = LiveController(output: out, arm: arm, player: player, midi: midi);
-    player.beforePlay = live.stop;
   });
 
   tearDown(() async {

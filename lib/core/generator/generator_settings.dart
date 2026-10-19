@@ -364,7 +364,9 @@ class GeneratorSettings {
         allowance: n('allowance', d.safety.allowance),
         minGap: n('minGap', d.safety.minGap),
         maxDuty: n('maxDuty', d.safety.maxDuty),
-        onTime: j['onTime'] is num ? (j['onTime'] as num).toDouble() : null,
+        onTime: SafetySettings.validOnTime(
+          j['onTime'] is num ? (j['onTime'] as num).toDouble() : null,
+        ),
       ),
       shots: i('shots', d.shots),
     ).clamped();

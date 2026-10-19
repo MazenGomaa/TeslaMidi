@@ -8,6 +8,8 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
+import 'serial_writer.dart';
+
 class RecentFile {
   final String key; // song key (file hash)
   final String name;
@@ -112,9 +114,10 @@ class RecentFiles extends ChangeNotifier {
     }
   }
 
-  Future<void> _save() async {
-    final tmp = File('${_index.path}.tmp');
-    await tmp.writeAsString(jsonEncode([for (final r in _items) r.toJson()]));
-    await tmp.rename(_index.path);
-  }
+  final SerialWriter _writer = SerialWriter();
+
+  /// Writes in turn with the newest list (review M8).
+  Future<void> _save() => _writer.coalesce(
+    () => writeAtomic(_index, jsonEncode([for (final r in _items) r.toJson()])),
+  );
 }

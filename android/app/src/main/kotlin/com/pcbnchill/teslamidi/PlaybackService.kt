@@ -14,7 +14,8 @@ import android.os.IBinder
 /**
  * Keeps output running with the screen off (screens.md: background
  * playback): a foreground service with a media notification whose Stop
- * action silences the output and disarms. Runs only while output runs.
+ * action silences the output and disarms. Runs while the app is armed
+ * (started on Arm, which is always in the foreground; stopped on disarm).
  * UNVERIFIED on a device until the user's test.
  */
 class PlaybackService : Service() {
@@ -27,17 +28,30 @@ class PlaybackService : Service() {
         @Volatile
         var onStop: (() -> Unit)? = null
 
+        /** True from [start] until [stop]. */
+        @Volatile
+        private var wanted = false
+
+        /** True once the running service has called startForeground. */
+        @Volatile
+        private var inForeground = false
+
         fun start(context: Context) {
+            wanted = true
             try {
                 context.startForegroundService(Intent(context, PlaybackService::class.java))
             } catch (_: Exception) {
-                // Not allowed right now (e.g. app in the background): output
-                // still plays while the app is visible.
+                // Not allowed right now (should not happen: arming is done in
+                // the foreground). Output still plays while the app is visible.
             }
         }
 
         fun stop(context: Context) {
-            context.stopService(Intent(context, PlaybackService::class.java))
+            wanted = false
+            // A service still starting calls startForeground first and then
+            // stops itself (stopping it before that can crash the app on
+            // some Android versions, UNVERIFIED).
+            if (inForeground) context.stopService(Intent(context, PlaybackService::class.java))
         }
     }
 
@@ -46,7 +60,6 @@ class PlaybackService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
             onStop?.invoke()
-            stopSelf()
             return START_NOT_STICKY
         }
         val nm = getSystemService(NotificationManager::class.java)
@@ -69,7 +82,7 @@ class PlaybackService : Service() {
         )
         val notification = Notification.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_media_play)
-            .setContentTitle("Tesla MIDI: armed and playing")
+            .setContentTitle("Tesla MIDI: armed")
             .setContentText("Output can reach the coil.")
             .setOngoing(true)
             .setContentIntent(open)
@@ -82,6 +95,13 @@ class PlaybackService : Service() {
         } else {
             startForeground(ID, notification)
         }
+        inForeground = true
+        if (!wanted) stopSelf()
         return START_NOT_STICKY
+    }
+
+    override fun onDestroy() {
+        inForeground = false
+        super.onDestroy()
     }
 }

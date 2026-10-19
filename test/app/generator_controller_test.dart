@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -38,12 +39,6 @@ void main() {
       player: player,
       store: store,
     );
-    player.beforePlay = () async {
-      await live.stop();
-      await gen.stop();
-    };
-    live.beforeStart = gen.stop;
-    gen.beforeStart = live.stop;
   });
 
   tearDown(() async {
@@ -163,5 +158,146 @@ void main() {
     expect(gen.settings.safety.maxBps, p.safety.maxBps);
     expect(gen.settings.safety.onTime, p.safety.onTime);
     expect(gen.settings.width, p.shape.width);
+  });
+
+  group('one output owner (M9: review H1, M5, M6)', () {
+    Future<void> load() async {
+      await player.load('song.mid', twoSecondSong());
+      await arm.arm();
+    }
+
+    test(
+      'Play while live is still starting: only the player outputs',
+      () async {
+        await load();
+        out.startGate = Completer<void>();
+        final liveStart = live.start();
+        await pumpEventQueue();
+        final playing = player.play();
+        await pumpEventQueue();
+        out.startGate!.complete();
+        out.startGate = null;
+        await liveStart;
+        await playing;
+        await play(9600);
+        expect(live.running, isFalse);
+        expect(player.state, PlayerState.playing);
+        expect(arm.session.holder, same(player));
+      },
+    );
+
+    test(
+      'live start while Play is still starting: only live outputs',
+      () async {
+        await load();
+        out.startGate = Completer<void>();
+        final playing = player.play();
+        await pumpEventQueue();
+        final liveStart = live.start();
+        await pumpEventQueue();
+        out.startGate!.complete();
+        out.startGate = null;
+        await playing;
+        await liveStart;
+        await play(9600);
+        expect(live.running, isTrue);
+        expect(player.state, isNot(PlayerState.playing));
+        expect(arm.session.holder, same(live));
+      },
+    );
+
+    test('generator start during a pending Play wins; the player never '
+        'writes', () async {
+      await load();
+      out.startGate = Completer<void>();
+      final playing = player.play();
+      await pumpEventQueue();
+      final g = gen.start();
+      await pumpEventQueue();
+      out.startGate!.complete();
+      out.startGate = null;
+      await playing;
+      await g;
+      await play(48000);
+      // Only the generator's stream: 0.5 s exact zero then its pulses.
+      expect(gen.running, isTrue);
+      expect(player.state, isNot(PlayerState.playing));
+      expect(out.samples.take(24000).every((v) => v == 0), isTrue);
+    });
+
+    test('Play double tap starts once', () async {
+      await load();
+      out.startGate = Completer<void>();
+      final a = player.play();
+      final b = player.play();
+      out.startGate!.complete();
+      out.startGate = null;
+      await a;
+      await b;
+      expect(out.starts, 1);
+      expect(player.state, PlayerState.playing);
+    });
+
+    test(
+      'Disarm during the start: not left "playing" without output',
+      () async {
+        await load();
+        out.startGate = Completer<void>();
+        final a = player.play();
+        await pumpEventQueue();
+        await arm.disarm('Disarmed by you.');
+        out.startGate!.complete();
+        out.startGate = null;
+        await a;
+        await pumpEventQueue();
+        expect(player.state, isNot(PlayerState.playing));
+        expect(out.running, isFalse);
+      },
+    );
+
+    test('Pause during the start cancels it', () async {
+      await load();
+      out.startGate = Completer<void>();
+      final a = player.play();
+      await pumpEventQueue();
+      await player.pause();
+      out.startGate!.complete();
+      out.startGate = null;
+      await a;
+      await pumpEventQueue();
+      expect(player.state, PlayerState.ready);
+      expect(arm.session.holder, isNull);
+    });
+
+    test('loading a song while live plays does not stop live', () async {
+      await arm.arm();
+      await live.start();
+      final stops = out.stops;
+      await player.load('song.mid', twoSecondSong());
+      expect(live.running, isTrue);
+      expect(out.stops, stops);
+      expect(out.running, isTrue);
+    });
+
+    test('noisy and notification Stop stop the holder and disarm', () async {
+      for (final e in [OutputEvent.noisy, OutputEvent.notificationStop]) {
+        await arm.arm();
+        await live.start();
+        out.events$.add(e);
+        await pumpEventQueue();
+        expect(live.running, isFalse, reason: '$e');
+        expect(arm.armed, isFalse, reason: '$e');
+        expect(out.nativeArmed, isFalse, reason: '$e');
+      }
+    });
+
+    test('Stop everywhere stops whichever source holds the output', () async {
+      await arm.arm();
+      await gen.start();
+      await arm.session.stopAll();
+      expect(gen.running, isFalse);
+      expect(out.running, isFalse);
+      expect(arm.outputActive, isFalse);
+    });
   });
 }

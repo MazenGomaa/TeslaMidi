@@ -20,6 +20,7 @@ import '../../core/synth/burst_generator.dart';
 import '../../core/synth/range_fit.dart';
 import '../output/arm_controller.dart';
 import '../output/audio_output.dart';
+import '../output/output_session.dart';
 import '../storage/profile_store.dart';
 import '../storage/recent_files.dart';
 import '../storage/song_settings_store.dart';
@@ -44,7 +45,7 @@ class Playlist {
 
 /// File player: event pass on load, a RenderPlan per play/resume, PCM chunks
 /// fed to the output a little ahead of the play head.
-class PlayerController extends ChangeNotifier {
+class PlayerController extends ChangeNotifier implements OutputClient {
   /// Frames per write (≈ 0.1 s at 48 kHz).
   static const int chunkFrames = 4800;
   static const Duration pollInterval = Duration(milliseconds: 100);
@@ -82,8 +83,8 @@ class PlayerController extends ChangeNotifier {
   /// zero and Paused at the position, so nothing stays "playing" without
   /// output (device test 2026-10-18: the Library stayed blocked).
   void _followArm() {
-    if (!arm.armed && state == PlayerState.playing) {
-      unawaited(_halt(arm.disarmReason ?? 'Disarmed.', disarm: false));
+    if (!arm.armed && (state == PlayerState.playing || _starting)) {
+      unawaited(_halt(arm.disarmReason ?? 'Disarmed.'));
     }
   }
 
@@ -127,6 +128,13 @@ class PlayerController extends ChangeNotifier {
   Timer? _poll;
   int _session = 0;
 
+  /// Output token while this player holds the output ([OutputSession]).
+  int? _out;
+
+  /// True from Play until the track has started (a second tap is ignored;
+  /// Pause, Stop and Disarm cancel the start).
+  bool _starting = false;
+
   PlayerState state = PlayerState.empty;
   String? songName;
   String? message;
@@ -168,7 +176,7 @@ class PlayerController extends ChangeNotifier {
   bool get soundStarted {
     final tl = _timeline;
     if (state != PlayerState.playing || tl == null) return false;
-    return _lastOutTime >= tl.segments.first.plan.songZero;
+    return _lastOutTime >= tl.soundStart;
   }
 
   /// Applies when nothing is playing (the track is opened at one rate).
@@ -353,8 +361,14 @@ class PlayerController extends ChangeNotifier {
     }
   }
 
+  /// Incremented by every [load]: an older load that finishes later is
+  /// dropped (two quick taps never mix name and song).
+  int _loadGen = 0;
+
   Future<void> load(String name, Uint8List bytes) async {
+    final gen = ++_loadGen;
     await stop(byUser: false);
+    if (gen != _loadGen) return;
     // A file opened on its own has no list; [openFrom] sets it back.
     playlist = null;
     state = PlayerState.loading;
@@ -383,6 +397,7 @@ class PlayerController extends ChangeNotifier {
         final (pass, shift, graph) = _passFor(song, base, fit, rate);
         return (song, pass, shift, graph);
       });
+      if (gen != _loadGen) return;
       _song = result.$1;
       _channels = null;
       _tracks = null;
@@ -401,9 +416,18 @@ class PlayerController extends ChangeNotifier {
       state = PlayerState.ready;
       if (_song!.notes.isEmpty) message = 'This file has no notes.';
     } on MidiParseException catch (e) {
+      if (gen != _loadGen) return;
       _song = null;
       _pass = null;
       _fail(e.message);
+      return;
+    } catch (e) {
+      // Storage, platform or isolate errors: never stuck in "loading"
+      // with every control dead (review M4).
+      if (gen != _loadGen) return;
+      _song = null;
+      _pass = null;
+      _fail('Cannot open $name: $e');
       return;
     }
     notifyListeners();
@@ -643,7 +667,32 @@ class PlayerController extends ChangeNotifier {
   /// Rebuilds the event pass. While playing, the change takes effect at
   /// once without silence: the safety engine's state carries over and the
   /// switch happens between pulses (core `RenderPlan.continued`).
-  Future<void> _settingsChanged() async {
+  ///
+  /// Changes that come while a pass runs (a slider drag) are coalesced:
+  /// one more pass with the newest settings runs after it, so an older
+  /// pass is never applied last (review H4).
+  Future<void> _settingsChanged() {
+    if (_passLoop != null) {
+      _passAgain = true;
+      notifyListeners();
+      return _passLoop!;
+    }
+    return _passLoop = () async {
+      try {
+        do {
+          _passAgain = false;
+          await _runPass();
+        } while (_passAgain);
+      } finally {
+        _passLoop = null;
+      }
+    }();
+  }
+
+  Future<void>? _passLoop;
+  bool _passAgain = false;
+
+  Future<void> _runPass() async {
     final song = _song;
     if (song == null) {
       notifyListeners();
@@ -655,6 +704,9 @@ class PlayerController extends ChangeNotifier {
     final (pass, shift, g) = await _compute(
       () => _passFor(song, base, fit, rate),
     );
+    // A newer song, or newer settings that will get their own pass.
+    if (!identical(_song, song) || _passAgain) return;
+    if (state == PlayerState.loading) return;
     autoShift = shift;
     graph = g;
     final p = effectiveProfile;
@@ -745,13 +797,13 @@ class PlayerController extends ChangeNotifier {
       (state == PlayerState.ready || state == PlayerState.paused) &&
       (_pass?.events.isNotEmpty ?? false);
 
-  /// Called before the player starts output (live mode stops first: only
-  /// one source outputs at a time).
-  Future<void> Function()? beforePlay;
-
   Future<void> play() async {
-    if (!canPlay) return;
-    await beforePlay?.call();
+    if (!canPlay || _starting) return;
+    // Takes the output before any await: live mode or the generator stop
+    // at once (only one source outputs at a time).
+    final token = arm.session.claim(this);
+    _out = token;
+    _starting = true;
     final pass = _pass!;
     final rate = _sampleRate!;
     final plan = RenderPlan.from(
@@ -764,15 +816,17 @@ class PlayerController extends ChangeNotifier {
       plan,
       _rendererFor(plan, effectiveProfile, rate),
     );
-    _lastPlan = plan;
-    final started = await output.start(rate);
+    final started = await arm.session.start(token, rate);
+    // Overtaken while starting (Pause, Stop, Disarm, another source).
+    if (_out != token || started == null) return;
+    _starting = false;
     if (started != StartResult.ok) {
-      message = started == StartResult.noFocus
-          ? 'Another app has the audio focus. Close it and try again.'
-          : 'Not armed.';
+      _out = null;
+      message = OutputSession.startMessage(started);
       notifyListeners();
       return;
     }
+    _lastPlan = plan;
     final session = ++_session;
     _timeline = timeline;
     _lastOutTime = 0;
@@ -780,19 +834,21 @@ class PlayerController extends ChangeNotifier {
     _allWritten = false;
     state = PlayerState.playing;
     message = null;
-    arm.outputActive = true;
     notifyListeners();
+    _poll?.cancel();
     _poll = Timer.periodic(pollInterval, (_) => _tick(session));
     unawaited(_feed(session));
   }
 
   Future<void> _feed(int session) async {
     final timeline = _timeline!;
+    final token = _out;
+    if (token == null) return;
     while (session == _session && _nextFrame < timeline.totalFrames) {
       if (!arm.armed) return;
       final data = timeline.chunk(_nextFrame, chunkFrames);
       _nextFrame += data.length ~/ 2;
-      final ok = await output.write(data);
+      final ok = await arm.session.write(token, data);
       if (!ok || session != _session) return;
     }
     if (session == _session) _allWritten = true;
@@ -805,13 +861,13 @@ class PlayerController extends ChangeNotifier {
     final timeline = _timeline!;
     final outTime = frames / _sampleRate!;
     _lastOutTime = outTime;
+    timeline.prune(frames);
     final s = timeline.statsAt(outTime);
     stats = _sum(_base, s);
     final under = await output.underruns();
     if (session != _session) return;
     dropouts = _dropoutBase + under;
     position = timeline.songTimeAt(outTime).clamp(0, duration).toDouble();
-    arm.markOutput();
     final loop = activeLoop;
     if (loop != null && position >= loop.b) {
       // A–B: back to A by the resume rule (0.5 s zero, full buckets).
@@ -841,6 +897,12 @@ class PlayerController extends ChangeNotifier {
   /// Pause: stop output at once and remember the song position. Resume
   /// starts with 0.5 s of silence and full buckets (RenderPlan).
   Future<void> pause() async {
+    if (_starting) {
+      // Pressed again before the track started: cancel the start.
+      await _endSegment();
+      notifyListeners();
+      return;
+    }
     if (state != PlayerState.playing) return;
     await _endSegment();
     state = PlayerState.paused;
@@ -864,12 +926,20 @@ class PlayerController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Ends this play segment. Releases the output only if this player still
+  /// holds it, so it never stops live mode or the generator (M6).
   Future<void> _endSegment() async {
+    final token = _out;
+    _dropSegment();
+    if (token != null) await arm.session.release(token);
+  }
+
+  void _dropSegment() {
     _session++;
     _poll?.cancel();
     _poll = null;
-    arm.outputActive = false;
-    await output.stop();
+    _out = null;
+    _starting = false;
     if (_timeline != null) {
       _base = stats;
       _dropoutBase = dropouts;
@@ -877,27 +947,26 @@ class PlayerController extends ChangeNotifier {
     }
   }
 
+  /// Another source started, an Android stop event (the session disarms),
+  /// or Stop everywhere: silence is already on its way; Paused here.
+  @override
+  void outputLost(String? reason) {
+    _dropSegment();
+    if (state == PlayerState.playing) state = PlayerState.paused;
+    if (reason != null) message = reason;
+    notifyListeners();
+  }
+
   Future<void> _onOutputEvent(OutputEvent e) async {
-    switch (e) {
-      case OutputEvent.focusLoss:
-        await _halt('Stopped: another app took the audio focus.');
-      case OutputEvent.deviceChange:
-        await _halt('Stopped: the audio output device changed.');
-      case OutputEvent.noisy:
-        // Stop, and like every Stop, disarm (Q-S6).
-        await _halt('Stopped: audio output disconnected.');
-      case OutputEvent.notificationStop:
-        await _halt('Stopped from the notification.');
-      case OutputEvent.fileOpened:
-        if (state != PlayerState.playing) await openIncoming();
+    if (e == OutputEvent.fileOpened && state != PlayerState.playing) {
+      await openIncoming();
     }
   }
 
-  Future<void> _halt(String reason, {bool disarm = true}) async {
+  Future<void> _halt(String reason) async {
     await _endSegment();
     if (state == PlayerState.playing) state = PlayerState.paused;
     message = reason;
-    if (disarm) await arm.disarm(reason);
     notifyListeners();
   }
 
@@ -916,8 +985,7 @@ class PlayerController extends ChangeNotifier {
 
   @override
   void dispose() {
-    _session++;
-    _poll?.cancel();
+    _dropSegment();
     arm.removeListener(_followArm);
     unawaited(_eventSub.cancel());
     super.dispose();

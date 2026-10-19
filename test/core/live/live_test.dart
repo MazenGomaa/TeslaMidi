@@ -7,6 +7,7 @@ import 'package:tesla_midi/core/midi/smf_parser.dart';
 import 'package:tesla_midi/core/profile/builtin_profiles.dart';
 import 'package:tesla_midi/core/profile/profile.dart';
 import 'package:tesla_midi/core/render/pulse_renderer.dart';
+import 'package:tesla_midi/core/render/pulse_shape.dart';
 import 'package:tesla_midi/core/safety/safety_settings.dart';
 import 'package:tesla_midi/core/song_render.dart';
 import 'package:tesla_midi/core/synth/music_settings.dart';
@@ -184,6 +185,45 @@ void main() {
       // A fresh engine would allow a full bucket (8) at once.
       expect(risingEdges(x, 0.4), lessThanOrEqualTo(10));
       expect(s.profile, same(loose));
+    });
+
+    test('a polarity or profile change never re-shapes a pulse that is '
+        'still sounding (review H3)', () {
+      // A note with a pulse that crosses a chunk edge (440 Hz never does:
+      // its pulses line up with the 10 ms chunks).
+      var note = 70;
+      var edge = -1;
+      late Float32List ref;
+      for (; note < 80 && edge < 0; note++) {
+        ref = run(LiveSynth(wideProfile, rate)..noteOn(0, note, 100), 1.0);
+        for (var f = chunk; f < ref.length; f += chunk) {
+          if (ref[f - 1] != 0 && ref[f] != 0) {
+            edge = f;
+            break;
+          }
+        }
+      }
+      note--;
+      expect(edge, greaterThan(0), reason: 'no pulse crosses a chunk edge');
+      var end = edge;
+      while (ref[end] != 0) {
+        end++;
+      }
+      final wider = wideProfile.copyWith(
+        shape: PulseShape(width: PulseShape.defaultWidth * 2),
+      );
+      for (final change in <void Function(LiveSynth)>[
+        (s) => s.polarity = OutputPolarity.inverted,
+        (s) => s.setProfile(wider),
+      ]) {
+        final s = LiveSynth(wideProfile, rate)..noteOn(0, note, 100);
+        final out = run(s, 1.0, {edge / rate: () => change(s)});
+        // The pulse in flight ends exactly as it started: same shape, same
+        // sign, so it still sums to zero (no DC, no extra edge).
+        for (var i = edge; i < end; i++) {
+          expect(out[i], ref[i], reason: 'sample $i');
+        }
+      }
     });
 
     test('stereo output is the same signal on both channels', () {

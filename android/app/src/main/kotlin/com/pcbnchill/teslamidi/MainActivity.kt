@@ -27,11 +27,13 @@ class MainActivity : FlutterActivity() {
         output = PcmOutput(this)
         guard = OutputGuard(this, output) { name -> runOnUiThread { events?.success(name) } }
         guard.register()
-        // The notification's Stop: silence at once, then tell Dart (disarm).
+        // The notification's Stop: silence and disarm at once (natively too,
+        // M1), then tell Dart.
         PlaybackService.onStop = {
             runOnUiThread {
-                output.stopNow()
+                output.setArmed(false)
                 guard.abandonFocus()
+                keepScreenOn(false)
                 events?.success("notificationStop")
             }
         }
@@ -85,25 +87,24 @@ class MainActivity : FlutterActivity() {
                 "nativeSampleRate" -> result.success(output.nativeSampleRate())
                 "setArmed" -> {
                     val armed = call.arguments as Boolean
+                    // Arm starts the foreground service: ask for the
+                    // notification permission (its Stop button) once.
+                    if (armed) askNotificationPermissionOnce()
                     output.setArmed(armed)
                     if (!armed) guard.abandonFocus()
-                    // Armed: the screen stays on (no dim, no lock); disarmed:
-                    // the phone's own timeout again (user 2026-10-18).
-                    if (armed) {
-                        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                    } else {
-                        window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                    }
+                    keepScreenOn(armed)
                     result.success(null)
                 }
                 "start" -> {
-                    askNotificationPermissionOnce()
                     val rate = call.argument<Int>("rate")!!
                     val low = call.argument<Boolean>("lowLatency") ?: false
                     when {
                         !output.armed -> result.success("notArmed")
                         !guard.requestFocus() -> result.success("noFocus")
-                        !output.start(rate, low) -> result.success("notArmed")
+                        !output.start(rate, low) -> {
+                            guard.abandonFocus()
+                            result.success("notArmed")
+                        }
                         else -> result.success("ok")
                     }
                 }
@@ -163,6 +164,13 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+    }
+
+    /** Armed: the screen stays on (no dim, no lock); disarmed: the phone's
+     *  own timeout again (user 2026-10-18). */
+    private fun keepScreenOn(on: Boolean) {
+        val flag = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+        if (on) window.addFlags(flag) else window.clearFlags(flag)
     }
 
     override fun onNewIntent(intent: Intent) {

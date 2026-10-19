@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../../core/song_settings.dart';
+import 'serial_writer.dart';
 
 /// Per-song settings in one JSON file, most recent first, capped at
 /// [maxSongs] entries.
@@ -32,8 +33,9 @@ class SongSettingsStore {
           opened: DateTime.tryParse('${v['opened']}') ?? DateTime(2000),
         );
       }
-    } on FormatException {
-      // A damaged file only loses remembered settings; start fresh.
+    } on Object {
+      // A damaged or unreadable file only loses remembered settings; start
+      // fresh (never blocks the app from starting, review M7).
       _songs.clear();
     }
   }
@@ -62,17 +64,18 @@ class SongSettingsStore {
         _songs.remove(k);
       }
     }
-    final j = {
-      for (final e in _songs.entries)
-        e.key: {
-          'name': e.value.name,
-          'opened': e.value.opened.toIso8601String(),
-          'settings': e.value.settings.toJson(),
-        },
-    };
-    await file.parent.create(recursive: true);
-    final tmp = File('${file.path}.tmp');
-    await tmp.writeAsString(jsonEncode(j), flush: true);
-    await tmp.rename(file.path);
+    // Written in turn, with the newest state (review M8).
+    await _writer.coalesce(() => writeAtomic(file, jsonEncode(_json())));
   }
+
+  final SerialWriter _writer = SerialWriter();
+
+  Map<String, Object?> _json() => {
+    for (final e in _songs.entries)
+      e.key: {
+        'name': e.value.name,
+        'opened': e.value.opened.toIso8601String(),
+        'settings': e.value.settings.toJson(),
+      },
+  };
 }

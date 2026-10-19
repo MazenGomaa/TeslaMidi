@@ -44,8 +44,12 @@ class FakeOutput implements AudioOutput {
 
   bool lastLowLatency = false;
 
+  /// When set, start() waits on it (a slow platform call).
+  Completer<void>? startGate;
+
   @override
   Future<StartResult> start(int sampleRate, {bool lowLatency = false}) async {
+    if (startGate != null) await startGate!.future;
     lastLowLatency = lowLatency;
     if (!nativeArmed) return StartResult.notArmed;
     if (!focusAvailable) return StartResult.noFocus;
@@ -66,6 +70,9 @@ class FakeOutput implements AudioOutput {
 
   @override
   Future<bool> write(Float32List data) async {
+    // Like the native generation: a write queued before a start or stop
+    // never reaches the new track.
+    final gen = starts + stops;
     if (gate != null) await gate!.future;
     while (aheadLimit != null &&
         running &&
@@ -76,6 +83,7 @@ class FakeOutput implements AudioOutput {
       writesWhileDisarmed.add(data.length);
       return false;
     }
+    if (gen != starts + stops) return false;
     if (firstNonZeroFrame.isNotEmpty && firstNonZeroFrame.last == null) {
       for (var i = 0; i < data.length; i++) {
         if (data[i] != 0) {

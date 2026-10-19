@@ -3,6 +3,7 @@ import 'dart:io';
 import '../../core/profile/builtin_profiles.dart';
 import '../../core/profile/profile.dart';
 import '../../core/profile/profile_json.dart';
+import 'serial_writer.dart';
 
 /// A profile with its storage id. Built-ins have ids `builtin:<name>`.
 class StoredProfile {
@@ -49,14 +50,20 @@ class ProfileStore {
   Future<void> load() async {
     _user.clear();
     loadNotes.clear();
-    if (!dir.existsSync()) return;
-    final files =
-        dir
-            .listSync()
-            .whereType<File>()
-            .where((f) => f.path.endsWith('.json'))
-            .toList()
-          ..sort((a, b) => a.path.compareTo(b.path));
+    final List<File> files;
+    try {
+      if (!dir.existsSync()) return;
+      files =
+          dir
+              .listSync()
+              .whereType<File>()
+              .where((f) => f.path.endsWith('.json'))
+              .toList()
+            ..sort((a, b) => a.path.compareTo(b.path));
+    } on FileSystemException catch (e) {
+      loadNotes.add('Profiles folder cannot be read ($e)');
+      return;
+    }
     for (final f in files) {
       final id = f.uri.pathSegments.last.replaceAll('.json', '');
       try {
@@ -67,6 +74,9 @@ class ProfileStore {
         }
       } on ProfileFormatException catch (e) {
         loadNotes.add('${f.uri.pathSegments.last}: $e');
+      } on Object catch (e) {
+        // Unreadable (IO, encoding): skip it, never block the app (M7).
+        loadNotes.add('${f.uri.pathSegments.last}: cannot be read ($e)');
       }
     }
   }
@@ -151,11 +161,15 @@ class ProfileStore {
     return s;
   }
 
-  /// Atomic write: temp file, then rename.
+  final SerialWriter _writer = SerialWriter();
+
+  /// Atomic write (temp file, then rename), one at a time (review M8).
+  /// Throws [ProfileStoreException] when the file cannot be written.
   Future<void> _write(String id, Profile p) async {
-    await dir.create(recursive: true);
-    final tmp = File('${dir.path}/$id.json.tmp');
-    await tmp.writeAsString(encodeProfile(p), flush: true);
-    await tmp.rename('${dir.path}/$id.json');
+    final text = encodeProfile(p);
+    final ok = await _writer.run(
+      () => writeAtomic(File('${dir.path}/$id.json'), text),
+    );
+    if (!ok) throw const ProfileStoreException('Cannot save the profile.');
   }
 }

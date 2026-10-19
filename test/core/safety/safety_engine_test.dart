@@ -63,6 +63,28 @@ void main() {
       expect(s.peakRate, closeTo(1666.67, 0.01));
     });
 
+    test('a zero, negative or NaN on-time is "not set", never a duty limit '
+        'that adds tokens (review M2)', () {
+      for (final bad in [0.0, -100e-6, double.nan, double.infinity]) {
+        final r = SafetySettings.clamped(
+          maxBps: 400,
+          allowance: 0.02,
+          minGap: 0.0006,
+          onTime: bad,
+        );
+        expect(r.settings.onTime, isNull, reason: '$bad');
+        expect(r.notes, isNotEmpty, reason: '$bad');
+      }
+      final ok = SafetySettings.clamped(
+        maxBps: 400,
+        allowance: 0.02,
+        minGap: 0.0006,
+        onTime: 124e-6,
+      );
+      expect(ok.settings.onTime, 124e-6);
+      expect(ok.notes, isEmpty);
+    });
+
     test('values outside hard ranges are clamped and reported', () {
       final r = SafetySettings.clamped(
         maxBps: 5000,

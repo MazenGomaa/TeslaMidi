@@ -16,9 +16,10 @@ import '../../core/safety/safety_engine.dart';
 import '../../core/safety/safety_settings.dart';
 import '../output/arm_controller.dart';
 import '../output/audio_output.dart';
+import '../output/output_session.dart';
 import '../player/player_controller.dart';
 
-class GeneratorController extends ChangeNotifier {
+class GeneratorController extends ChangeNotifier implements OutputClient {
   static const String settingsKey = 'generatorSettings';
   static const String presetsKey = 'generatorPresets';
   static const int chunkFrames = 480;
@@ -29,20 +30,14 @@ class GeneratorController extends ChangeNotifier {
   final PlayerController player;
   final SettingsStore? store;
 
-  /// Stops other output (live mode) before the generator starts.
-  Future<void> Function()? beforeStart;
-
   GeneratorController({
     required this.output,
     required this.arm,
     required this.player,
     this.store,
   }) {
-    _events = output.events.listen(_onEvent);
     player.addListener(_followPlayer);
   }
-
-  late final StreamSubscription<OutputEvent> _events;
 
   GeneratorSettings settings = const GeneratorSettings();
   List<GeneratorPreset> userPresets = const [];
@@ -53,6 +48,10 @@ class GeneratorController extends ChangeNotifier {
 
   GeneratorSynth? _synth;
   int _session = 0;
+
+  /// Output token while this holds the output ([OutputSession]).
+  int? _out;
+  bool _starting = false;
   Timer? _poll;
   int _polls = 0;
 
@@ -72,7 +71,7 @@ class GeneratorController extends ChangeNotifier {
       try {
         settings = GeneratorSettings.fromJson(
           (jsonDecode(s) as Map).cast<String, Object?>(),
-        );
+        ).clamped();
       } on FormatException {
         // Keep the defaults.
       } on TypeError {
@@ -168,7 +167,7 @@ class GeneratorController extends ChangeNotifier {
   // ---- output ----
 
   Future<void> start({bool tone = true}) async {
-    if (running) return;
+    if (running || _starting) return;
     if (!arm.armed) {
       message = 'Arm to use the generator.';
       notifyListeners();
@@ -180,14 +179,19 @@ class GeneratorController extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    await beforeStart?.call();
-    if (player.state == PlayerState.playing) await player.pause();
+    // Takes the output before any await: the player or the other realtime
+    // source stops at once (only one source outputs at a time).
+    final token = arm.session.claim(this);
+    _out = token;
+    _starting = true;
     final rate = player.sampleRate ?? await output.nativeSampleRate();
-    final r = await output.start(rate, lowLatency: true);
+    final r = await arm.session.start(token, rate, lowLatency: true);
+    // Overtaken while starting (Stop, Disarm, another source).
+    if (_out != token || r == null) return;
+    _starting = false;
     if (r != StartResult.ok) {
-      message = r == StartResult.noFocus
-          ? 'Another app has the audio focus. Close it and try again.'
-          : 'Not armed.';
+      _out = null;
+      message = OutputSession.startMessage(r);
       notifyListeners();
       return;
     }
@@ -201,20 +205,23 @@ class GeneratorController extends ChangeNotifier {
     );
     _synth = synth;
     message = null;
-    arm.outputActive = true;
     final session = ++_session;
+    _poll?.cancel();
     _poll = Timer.periodic(pollInterval, (_) => _update());
     notifyListeners();
-    unawaited(_feed(session, synth));
+    unawaited(_feed(session, token, synth));
   }
 
-  Future<void> _feed(int session, GeneratorSynth synth) async {
+  Future<void> _feed(int session, int token, GeneratorSynth synth) async {
     while (session == _session) {
       if (!arm.armed) {
         await stop(reason: arm.disarmReason);
         return;
       }
-      final ok = await output.write(synth.renderStereo(chunkFrames));
+      final ok = await arm.session.write(
+        token,
+        synth.renderStereo(chunkFrames),
+      );
       if (!ok) {
         if (session == _session) await stop();
         return;
@@ -228,7 +235,6 @@ class GeneratorController extends ChangeNotifier {
     bps = s.bps;
     counters = s.counters;
     scope = s.scope(scopeWindow);
-    arm.markOutput();
     if (_polls++ % 5 == 0) {
       unawaited(
         output.delay().then((d) {
@@ -257,15 +263,30 @@ class GeneratorController extends ChangeNotifier {
 
   /// Stops at once (exact zero: the track is flushed).
   Future<void> stop({String? reason}) async {
-    if (_synth == null && _poll == null) return;
+    final token = _out;
+    if (token == null && _synth == null && _poll == null) return;
+    _drop();
+    if (reason != null) message = reason;
+    notifyListeners();
+    if (token != null) await arm.session.release(token);
+  }
+
+  void _drop() {
     _session++;
+    _out = null;
+    _starting = false;
     _poll?.cancel();
     _poll = null;
     _synth = null;
     bps = 0;
     delay = null;
-    arm.outputActive = false;
-    await output.stop();
+  }
+
+  /// Another source started, an Android stop event (the session
+  /// disarms) or Stop everywhere.
+  @override
+  void outputLost(String? reason) {
+    _drop();
     if (reason != null) message = reason;
     notifyListeners();
   }
@@ -274,25 +295,9 @@ class GeneratorController extends ChangeNotifier {
     _synth?.polarity = player.polarity;
   }
 
-  Future<void> _onEvent(OutputEvent e) async {
-    if (!running) return;
-    final why = switch (e) {
-      OutputEvent.focusLoss => 'Stopped: another app took the audio focus.',
-      OutputEvent.deviceChange => 'Stopped: the audio output device changed.',
-      OutputEvent.noisy => 'Stopped: audio output disconnected.',
-      OutputEvent.notificationStop => 'Stopped from the notification.',
-      OutputEvent.fileOpened => null,
-    };
-    if (why == null) return;
-    await stop(reason: why);
-    await arm.disarm(why);
-  }
-
   @override
   void dispose() {
-    _session++;
-    _poll?.cancel();
-    unawaited(_events.cancel());
+    _drop();
     player.removeListener(_followPlayer);
     super.dispose();
   }

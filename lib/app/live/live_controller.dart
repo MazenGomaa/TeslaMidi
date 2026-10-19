@@ -14,10 +14,11 @@ import '../../core/safety/safety_engine.dart';
 import '../../core/synth/music_settings.dart';
 import '../output/arm_controller.dart';
 import '../output/audio_output.dart';
+import '../output/output_session.dart';
 import '../player/player_controller.dart';
 import 'midi_source.dart';
 
-class LiveController extends ChangeNotifier {
+class LiveController extends ChangeNotifier implements OutputClient {
   /// 10 ms at 48 kHz: one platform write per chunk.
   static const int chunkFrames = 480;
   static const Duration pollInterval = Duration(milliseconds: 100);
@@ -33,7 +34,6 @@ class LiveController extends ChangeNotifier {
     required this.player,
     this.midi,
   }) {
-    _events = output.events.listen(_onEvent);
     player.addListener(_followPlayer);
     final m = midi;
     if (m != null) {
@@ -42,19 +42,19 @@ class LiveController extends ChangeNotifier {
     }
   }
 
-  late final StreamSubscription<OutputEvent> _events;
   StreamSubscription<Uint8List>? _bytes;
   StreamSubscription<void>? _changed;
   final MidiStreamParser _parser = MidiStreamParser();
 
   LiveSynth? _synth;
   int _session = 0;
+
+  /// Output token while this holds the output ([OutputSession]).
+  int? _out;
+  bool _starting = false;
   Timer? _poll;
 
   bool get running => _synth != null;
-
-  /// Stops other output (the generator) before live starts.
-  Future<void> Function()? beforeStart;
 
   /// Output delay, refreshed while running (app buffer and, when the phone
   /// reports it, the whole path to the output device).
@@ -125,20 +125,25 @@ class LiveController extends ChangeNotifier {
   // ---- output ----
 
   Future<void> start() async {
-    if (running) return;
+    if (running || _starting) return;
     if (!arm.armed) {
       message = 'Arm to play live.';
       notifyListeners();
       return;
     }
-    await beforeStart?.call();
-    if (player.state == PlayerState.playing) await player.pause();
+    // Takes the output before any await: the player or the other realtime
+    // source stops at once (only one source outputs at a time).
+    final token = arm.session.claim(this);
+    _out = token;
+    _starting = true;
     final rate = player.sampleRate ?? await output.nativeSampleRate();
-    final r = await output.start(rate, lowLatency: true);
+    final r = await arm.session.start(token, rate, lowLatency: true);
+    // Overtaken while starting (Stop, Disarm, another source).
+    if (_out != token || r == null) return;
+    _starting = false;
     if (r != StartResult.ok) {
-      message = r == StartResult.noFocus
-          ? 'Another app has the audio focus. Close it and try again.'
-          : 'Not armed.';
+      _out = null;
+      message = OutputSession.startMessage(r);
       notifyListeners();
       return;
     }
@@ -151,20 +156,23 @@ class LiveController extends ChangeNotifier {
     if (pedal) synth.sustain(0, true);
     _synth = synth;
     message = null;
-    arm.outputActive = true;
     final session = ++_session;
+    _poll?.cancel();
     _poll = Timer.periodic(pollInterval, (_) => _update());
     notifyListeners();
-    unawaited(_feed(session, synth));
+    unawaited(_feed(session, token, synth));
   }
 
-  Future<void> _feed(int session, LiveSynth synth) async {
+  Future<void> _feed(int session, int token, LiveSynth synth) async {
     while (session == _session) {
       if (!arm.armed) {
         await stop(reason: arm.disarmReason);
         return;
       }
-      final ok = await output.write(synth.renderStereo(chunkFrames));
+      final ok = await arm.session.write(
+        token,
+        synth.renderStereo(chunkFrames),
+      );
       if (!ok) {
         if (session == _session) await stop();
         return;
@@ -179,7 +187,6 @@ class LiveController extends ChangeNotifier {
     counters = s.counters;
     sounding = s.sounding;
     heldKeys = s.heldKeys;
-    arm.markOutput();
     if (_polls++ % 5 == 0) {
       unawaited(output.delay().then((d) => delay = d));
     }
@@ -193,16 +200,31 @@ class LiveController extends ChangeNotifier {
 
   /// Stops live output at once (exact zero: the track is flushed).
   Future<void> stop({String? reason}) async {
-    if (_synth == null && _poll == null) return;
+    final token = _out;
+    if (token == null && _synth == null && _poll == null) return;
+    _drop();
+    if (reason != null) message = reason;
+    notifyListeners();
+    if (token != null) await arm.session.release(token);
+  }
+
+  void _drop() {
     _session++;
+    _out = null;
+    _starting = false;
     _poll?.cancel();
     _poll = null;
     _synth = null;
     sounding = const [];
     heldKeys = const {};
     delay = null;
-    arm.outputActive = false;
-    await output.stop();
+  }
+
+  /// Another source started, an Android stop event (the session
+  /// disarms) or Stop everywhere.
+  @override
+  void outputLost(String? reason) {
+    _drop();
     if (reason != null) message = reason;
     notifyListeners();
   }
@@ -212,20 +234,6 @@ class LiveController extends ChangeNotifier {
     if (s == null) return;
     if (!identical(s.profile, profile)) s.setProfile(profile);
     s.polarity = player.polarity;
-  }
-
-  Future<void> _onEvent(OutputEvent e) async {
-    if (!running) return;
-    final why = switch (e) {
-      OutputEvent.focusLoss => 'Stopped: another app took the audio focus.',
-      OutputEvent.deviceChange => 'Stopped: the audio output device changed.',
-      OutputEvent.noisy => 'Stopped: audio output disconnected.',
-      OutputEvent.notificationStop => 'Stopped from the notification.',
-      OutputEvent.fileOpened => null,
-    };
-    if (why == null) return;
-    await stop(reason: why);
-    await arm.disarm(why);
   }
 
   // ---- input ----
@@ -274,9 +282,7 @@ class LiveController extends ChangeNotifier {
 
   @override
   void dispose() {
-    _session++;
-    _poll?.cancel();
-    unawaited(_events.cancel());
+    _drop();
     unawaited(_bytes?.cancel());
     unawaited(_changed?.cancel());
     player.removeListener(_followPlayer);

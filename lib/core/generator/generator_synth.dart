@@ -93,6 +93,10 @@ class GeneratorSynth {
   double _lastAccepted = double.negativeInfinity;
   double _lastLength = 0;
 
+  /// End of the last accepted waveform cycle: after a switch to pulse mode
+  /// that cycle plays to its end and no pulse starts inside it (review M3).
+  double _waveEnd = double.negativeInfinity;
+
   final List<_Pulse> _pulses = [];
   final List<_Cycle> _cycles = [];
   final Queue<double> _lastSecond = Queue();
@@ -324,7 +328,9 @@ class GeneratorSynth {
   Float32List renderMono(int frames) {
     final t1 = (_frame + frames) / sampleRate;
     _generate(t1);
-    final out = _s.mode == GenMode.waveform && _cycles.isNotEmpty
+    // Cycles render in either mode: after a switch to pulses the last cycle
+    // plays to its end instead of being cut mid-wave (review M3).
+    final out = _cycles.isNotEmpty
         ? _renderCycles(frames)
         : Float32List(frames);
     if (_pulses.isNotEmpty) _renderPulses(out);
@@ -377,10 +383,12 @@ class GeneratorSynth {
     _lastSample = sample;
     final wave = _s.mode == GenMode.waveform;
     Verdict v;
-    if (!wave &&
-        x - _lastAccepted < _lastLength + SafetySettings.settleMargin) {
+    if (x - _lastAccepted < _lastLength + SafetySettings.settleMargin ||
+        (!wave && x < _waveEnd)) {
       // A shorter shape after a change must not start inside the previous,
-      // longer pulse (pulses are never summed). Counted as a gap drop.
+      // longer pulse (pulses are never summed); after a mode switch neither
+      // a cycle nor a pulse starts inside the other (review M3). Counted as
+      // a gap drop.
       v = Verdict.droppedGap;
       counters.count(v);
     } else {
@@ -403,6 +411,7 @@ class GeneratorSynth {
       ));
       _lastAccepted = x;
       _lastLength = 0;
+      _waveEnd = x + _cycles.last.period;
     } else {
       final len = _renderer.shape.length;
       _pulses.add((time: x, renderer: _renderer, length: len));

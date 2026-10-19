@@ -41,9 +41,16 @@ class PcmOutput(private val context: Context) {
         return am.getProperty(AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE)?.toIntOrNull() ?: 48000
     }
 
+    /**
+     * The foreground service (Stop notification, output with the screen off)
+     * runs while armed: arming always happens in the foreground, so Android
+     * 12+ allows the start. Before M9 it was started per play segment, which
+     * Android refuses from the background (seek / next song, screen off).
+     */
     fun setArmed(value: Boolean) {
         if (!value) stopNow()
         armed = value
+        if (value) PlaybackService.start(context) else PlaybackService.stop(context)
     }
 
     /**
@@ -54,6 +61,8 @@ class PcmOutput(private val context: Context) {
     fun start(sampleRate: Int, lowLatency: Boolean = false): Boolean {
         synchronized(lock) {
             if (!armed) return false
+            // Writes queued for the previous track never reach this one.
+            generation++
             releaseLocked()
             val minBytes = AudioTrack.getMinBufferSize(
                 sampleRate,
@@ -89,7 +98,6 @@ class PcmOutput(private val context: Context) {
             rate = sampleRate
             written = 0
             lastFrames = 0
-            PlaybackService.start(context)
             return true
         }
     }
@@ -183,7 +191,6 @@ class PcmOutput(private val context: Context) {
             generation++
             releaseLocked()
         }
-        PlaybackService.stop(context)
     }
 
     private fun releaseLocked() {

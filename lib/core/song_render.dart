@@ -249,11 +249,37 @@ class PlaybackTimeline {
   final List<TimelineSegment> _segments = [];
 
   PlaybackTimeline(RenderPlan first, PulseRenderer renderer)
-    : sampleRate = renderer.sampleRate {
+    : sampleRate = renderer.sampleRate,
+      soundStart = first.songZero {
     _segments.add(TimelineSegment(0, first, renderer));
   }
 
+  /// Output time where the first plan's sound starts (after the lead-in).
+  final double soundStart;
+
+  /// Counters of segments already removed by [prune].
+  int _retiredSent = 0, _retiredGap = 0, _retiredLimit = 0;
+
   List<TimelineSegment> get segments => List.unmodifiable(_segments);
+
+  /// Frees segments that ended more than 1 s (the BPS window) before
+  /// output frame [playedFrame]; their counters are kept. Each live change
+  /// holds a whole-song plan, so a slider drag would otherwise keep MBs
+  /// (review H4). Call with the played position only (never ahead of it).
+  void prune(int playedFrame) {
+    while (_segments.length > 1 &&
+        _segments[1].startFrame <= playedFrame - sampleRate) {
+      final seg = _segments.removeAt(0);
+      final from = seg.startFrame / sampleRate;
+      final to = _segments.first.startFrame / sampleRate;
+      int count(Float64List xs) =>
+          _countBefore(xs, to) - _countBefore(xs, from);
+      _retiredSent += count(seg.plan.accepted);
+      _retiredGap += count(seg.plan.droppedGap);
+      _retiredLimit += count(seg.plan.droppedLimit);
+    }
+  }
+
   RenderPlan get current => _segments.last.plan;
 
   int get totalFrames => (current.outputDuration * sampleRate).ceil();
@@ -320,7 +346,7 @@ class PlaybackTimeline {
   /// Counters and 1 s BPS meter over all segments up to output time [t]
   /// (inclusive). Each segment counts only its own span.
   PlaybackStats statsAt(double t) {
-    var sent = 0, gap = 0, lim = 0, bps = 0;
+    var sent = _retiredSent, gap = _retiredGap, lim = _retiredLimit, bps = 0;
     for (var k = 0; k < _segments.length; k++) {
       final seg = _segments[k];
       final from = seg.startFrame / sampleRate;

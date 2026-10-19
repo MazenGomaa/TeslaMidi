@@ -306,6 +306,71 @@ void main() {
       expect(r.out.sublist(rate).where((v) => v == 0).length, greaterThan(0));
     });
 
+    test('mode switch: the cycle in flight plays to its end and the next '
+        'pulse starts after it (review M3)', () {
+      const wave = GeneratorSettings(
+        mode: GenMode.waveform,
+        waveform: TestWaveform.square,
+        frequency: 70,
+      );
+      final g = GeneratorSynth(wave, rate);
+      // 0.5 s lead-in + 3 cycles + a bit: switch mid-cycle at a chunk edge.
+      final switchAt = 0.55;
+      final r = run(
+        g,
+        1.0,
+        each: (t) {
+          if ((t - switchAt).abs() < 1e-9) {
+            g.update(wave.copyWith(mode: GenMode.pulses));
+          }
+        },
+      );
+      final a = g.settings.amplitude;
+      final cycleStart = r.accepted.lastWhere((x) => x < switchAt);
+      final cycleEnd = cycleStart + 1 / 70;
+      expect(cycleEnd, greaterThan(switchAt)); // it was mid-cycle
+      // Not cut: ±A to the end of the cycle.
+      final from = (switchAt * rate).ceil();
+      final to = (cycleEnd * rate).floor();
+      for (var n = from; n < to; n++) {
+        expect((r.out[n].abs() - a).abs() < 1e-6, isTrue, reason: 'sample $n');
+      }
+      final firstPulse = r.accepted.firstWhere((x) => x >= switchAt);
+      expect(firstPulse, greaterThanOrEqualTo(cycleEnd - 1e-9));
+    });
+
+    test('mode switch: no cycle starts inside a pulse still sounding', () {
+      // 73 Hz: a chunk edge falls inside a pulse (70 Hz lines up with the
+      // 10 ms chunks and never does).
+      const pulses = GeneratorSettings(frequency: 73);
+      final ref = run(GeneratorSynth(pulses, rate), 1.0);
+      var edge = -1;
+      for (var f = chunk; f < ref.out.length; f += chunk) {
+        if (ref.out[f - 1] != 0 && ref.out[f] != 0) {
+          edge = f;
+          break;
+        }
+      }
+      expect(edge, greaterThan(0));
+      var end = edge;
+      while (ref.out[end] != 0) {
+        end++;
+      }
+      final g = GeneratorSynth(pulses, rate);
+      final r = run(
+        g,
+        1.0,
+        each: (t) {
+          if ((t - edge / rate).abs() < 1e-9) {
+            g.update(pulses.copyWith(mode: GenMode.waveform));
+          }
+        },
+      );
+      for (var n = edge; n < end; n++) {
+        expect(r.out[n], ref.out[n], reason: 'sample $n');
+      }
+    });
+
     test('second tone is off in waveform mode (one voice only)', () {
       final g = GeneratorSynth(
         const GeneratorSettings(

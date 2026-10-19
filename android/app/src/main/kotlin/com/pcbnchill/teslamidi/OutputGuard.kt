@@ -18,7 +18,7 @@ import android.os.Looper
  * (safety-engine.md §4, CLAUDE.md rule 7):
  * - audio-focus loss of any kind (never duck) → stop + disarm;
  * - output-device change → stop + disarm;
- * - ACTION_AUDIO_BECOMING_NOISY → stop.
+ * - ACTION_AUDIO_BECOMING_NOISY → stop + disarm.
  *
  * The guard silences [output] itself first, then reports to Dart via [report].
  */
@@ -35,7 +35,9 @@ class OutputGuard(
     private val noisyReceiver = object : BroadcastReceiver() {
         override fun onReceive(ctx: Context, intent: Intent) {
             if (intent.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) {
-                output.stopNow()
+                // Like every stop: disarm here too, not only via Dart (M1).
+                output.setArmed(false)
+                abandonFocus()
                 report("noisy")
             }
         }
@@ -89,6 +91,7 @@ class OutputGuard(
 
     /** Requests AUDIOFOCUS_GAIN. Returns false if not granted now. */
     fun requestFocus(): Boolean {
+        abandonFocus() // a new request replaces the previous one
         val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
             .setAudioAttributes(
                 AudioAttributes.Builder()

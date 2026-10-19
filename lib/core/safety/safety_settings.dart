@@ -73,6 +73,12 @@ class SafetySettings {
     return dutyBps < maxBps ? dutyBps : maxBps;
   }
 
+  /// [t] when it is a usable on-time, else null ("not set"). Zero, negative,
+  /// NaN or infinite on-times would turn the duty bucket off or upside down
+  /// (review M2); no hard range is specified yet (Q-S3).
+  static double? validOnTime(double? t) =>
+      t != null && t.isFinite && t > 0 ? t : null;
+
   /// Clamps every value into its hard range and reports what changed.
   /// Used on profile load/import (safety-engine.md §1).
   static ClampResult clamped({
@@ -114,8 +120,11 @@ class SafetySettings {
       ),
       minGap: clamp('Minimum gap', minGap, minMinGap, maxMinGap, 'ms', 1e3),
       maxDuty: clamp('Max duty', maxDuty, minMaxDuty, maxMaxDuty, '%', 100),
-      onTime: onTime,
+      onTime: validOnTime(onTime),
     );
+    if (onTime != null && s.onTime == null) {
+      notes.add('On-time ${_fmt(onTime * 1e6)} µs is not valid; not set.');
+    }
     return ClampResult(s, notes);
   }
 

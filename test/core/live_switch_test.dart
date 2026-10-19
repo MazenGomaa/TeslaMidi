@@ -218,6 +218,48 @@ void main() {
     );
   });
 
+  test('played segments are freed (slider drags) and the counters stay '
+      'the same (review H4)', () {
+    final a = setup(duet);
+    final tl = PlaybackTimeline(RenderPlan.from(a.pass, a.safety), a.renderer);
+    final ref = PlaybackTimeline(RenderPlan.from(a.pass, a.safety), a.renderer);
+    // A change every 0.1 s for 3 s, like a slider drag.
+    for (var k = 1; k <= 30; k++) {
+      for (final t in [tl, ref]) {
+        final at = t.switchPoint(rate * k ~/ 10);
+        final sec = at / rate;
+        final b = setup(
+          duet.copyWith(music: duet.music.copyWith(transpose: k % 5)),
+        );
+        t.add(
+          at,
+          RenderPlan.continued(
+            t.current,
+            b.pass,
+            b.safety,
+            at: sec,
+            songAt: t.songTimeAt(sec),
+          ),
+          b.renderer,
+        );
+      }
+    }
+    final played = rate * 5;
+    tl.prune(played);
+    expect(tl.segments.length, lessThan(ref.segments.length));
+    expect(tl.segments.length, 1); // all changes ended > 1 s before 5 s
+    for (final t in [5.0, 5.5, tl.totalFrames / rate]) {
+      final x = tl.statsAt(t), y = ref.statsAt(t);
+      expect(x.sent, y.sent);
+      expect(x.droppedGap, y.droppedGap);
+      expect(x.droppedLimit, y.droppedLimit);
+      expect(x.bps, y.bps);
+    }
+    expect(tl.soundStart, ref.soundStart);
+    // Output from the played position on is unchanged.
+    expect(tl.chunk(played, 4800), ref.chunk(played, 4800));
+  });
+
   test('a switch carries the engine state: no fresh bucket, gap counted '
       'from the last pulse before the switch', () {
     final a = setup(duet);

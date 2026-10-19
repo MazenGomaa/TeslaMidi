@@ -121,13 +121,8 @@ class _TeslaMidiAppState extends State<TeslaMidiApp>
     options.addListener(_applyOptions);
     unawaited(gen.load());
     unawaited(folder.load());
-    // Player, live mode and the generator never output together.
-    player.beforePlay = () async {
-      await live.stop();
-      await gen.stop();
-    };
-    live.beforeStart = gen.stop;
-    gen.beforeStart = live.stop;
+    // Player, live mode and the generator never output together: each
+    // claims the one output (arm.session), which stops the others first.
     // Last profile, then the last song, then an "open with" file (wins).
     unawaited(() async {
       await player.loadSettings();
@@ -142,9 +137,8 @@ class _TeslaMidiAppState extends State<TeslaMidiApp>
     // the app is closed (engine detached), stop and disarm.
     if (state == AppLifecycleState.detached) {
       unawaited(
-        live
-            .stop()
-            .then((_) => gen.stop())
+        arm.session
+            .stopAll()
             .then((_) => player.stop(byUser: false))
             .then((_) => arm.disarm('App closed.')),
       );
@@ -191,10 +185,8 @@ class _TeslaMidiAppState extends State<TeslaMidiApp>
 
   /// Stop on every screen: all output to zero at once, then disarm.
   Future<void> _stopAll() async {
-    await live.stop();
-    await gen.stop();
+    await arm.session.stopAll();
     await player.stop();
-    await arm.disarm('Stopped.');
   }
 
   @override

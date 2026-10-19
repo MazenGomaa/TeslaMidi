@@ -1,6 +1,9 @@
 import 'package:flutter/foundation.dart';
 
+import 'dart:async';
+
 import 'audio_output.dart';
+import 'output_session.dart';
 
 /// Arm state (safety-engine.md §4). Disarmed on start; nothing is output
 /// until the user arms. Disarmed again on focus loss, output-device change,
@@ -31,7 +34,19 @@ class ArmController extends ChangeNotifier {
   }) : _now = clock ?? DateTime.now,
        _idleTimeout = _clampIdle(idleTimeout) {
     _lastOutput = _now();
+    _stops = session.stops.listen((why) => unawaited(disarm(why)));
   }
+
+  /// The one owner of the output (player, live and generator claim it here).
+  /// An Android stop event stops the holder and disarms.
+  late final OutputSession session = OutputSession(
+    output,
+    onActive: (active) {
+      outputActive = active;
+      if (active) markOutput();
+    },
+  );
+  late final StreamSubscription<String> _stops;
 
   bool _armed = false;
   bool get armed => _armed;
@@ -42,7 +57,7 @@ class ArmController extends ChangeNotifier {
 
   late DateTime _lastOutput;
 
-  /// Set by the player while it is producing output.
+  /// True while a source holds a started output ([session]).
   bool outputActive = false;
 
   Future<void> arm() async {
@@ -75,6 +90,13 @@ class ArmController extends ChangeNotifier {
     if (_armed && _now().difference(_lastOutput) >= idleTimeout) {
       await disarm('No output for ${idleText(idleTimeout)}.');
     }
+  }
+
+  @override
+  void dispose() {
+    unawaited(_stops.cancel());
+    session.dispose();
+    super.dispose();
   }
 }
 
