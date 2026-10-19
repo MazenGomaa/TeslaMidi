@@ -45,7 +45,6 @@ Map<String, Object?> profileToJson(Profile p) => {
     'priority': p.music.priority.name,
     'minHz': p.music.minFrequency,
     'maxHz': p.music.maxFrequency,
-    'outOfRange': p.music.rangeMode.name,
     'pitchBend': p.music.pitchBend,
     'velocity': p.music.velocity.name,
   },
@@ -166,12 +165,8 @@ ProfileImport profileFromJson(Map<String, Object?> j) {
     ),
     minFrequency: minHz,
     maxFrequency: maxHz,
-    rangeMode: enumOf(
-      RangeMode.values,
-      music['outOfRange'],
-      RangeMode.fold,
-      'outOfRange',
-    ),
+    // "outOfRange" (fold / drop / keep) in older files is ignored: no
+    // single note is moved or dropped any more.
     pitchBend: music['pitchBend'] is bool ? music['pitchBend']! as bool : true,
     velocity: enumOf(
       VelocityMode.values,

@@ -369,8 +369,7 @@ class _ProfileEditorState extends State<ProfileEditor> {
               padding: const EdgeInsets.only(bottom: 12),
               child: Text(thinning, style: textTheme.bodySmall),
             ),
-          // Always available since M6 (no hidden developer options);
-          // collapsed unless this profile already uses them.
+          // Collapsed unless this profile already uses these settings.
           ExpansionTile(
             key: const Key('advanced'),
             tilePadding: EdgeInsets.zero,

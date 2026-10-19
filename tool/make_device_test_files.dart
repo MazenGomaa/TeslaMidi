@@ -2,7 +2,7 @@
 // tool/device_test_1/. Run from the repo root:
 //   dart run tool/make_device_test_files.dart
 //
-// M1 has no test-signal generator (that is M4), so these files produce the
+// Kept from M1 (before the Generator tab existed): these files produce the
 // test signals through the normal file path and the safety engine.
 import 'dart:io';
 
@@ -36,7 +36,7 @@ void main() {
   _write(dir, 'dt1_tones_62_196_392.mid', tones);
 
   // 3. B5 987.8 Hz for 5 s. Play with the Small SSTC profile (80–1000 Hz,
-  //    1000 BPS); Bring-up would fold it to 247 Hz.
+  //    1000 BPS); with Bring-up the song fit shifts it down.
   final high = TrackBuilder()
     ..trackName(0, 'Tone 988 Hz (use Small SSTC)')
     ..noteOn(0, 0, 83, 100)

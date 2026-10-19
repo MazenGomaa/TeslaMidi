@@ -24,15 +24,6 @@ class PulseEvent {
     this.mergedCount = 1,
   });
 
-  PulseEvent shifted(double offset) => PulseEvent(
-    time: time + offset,
-    note: note,
-    channel: channel,
-    velocity: velocity,
-    width: width,
-    mergedCount: mergedCount,
-  );
-
   @override
   String toString() => 'PulseEvent($time s, note $note, ch $channel)';
 }

@@ -11,10 +11,10 @@ import 'package:flutter/services.dart' show rootBundle;
 
 import '../../../core/tunes/builtin_tunes.dart';
 import '../../../core/tunes/classics.dart';
-import '../more/credits_page.dart';
 import '../../player/player_controller.dart';
 import '../../storage/library_folder.dart';
 import '../../storage/recent_files.dart';
+import '../more/credits_page.dart';
 import '../theme.dart';
 import '../widgets/tab_listenable_builder.dart';
 

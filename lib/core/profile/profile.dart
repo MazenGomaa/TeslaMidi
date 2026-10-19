@@ -6,19 +6,10 @@ import '../render/pulse_shape.dart';
 import '../safety/safety_settings.dart';
 import '../synth/music_settings.dart';
 
-enum ProfileMode {
-  /// Merged pulse train (default, recommended).
-  pulseTrain,
-
-  /// Single-voice square test waveform (signal-design.md §5). Milestone M4.
-  squareTest,
-}
-
 class Profile {
   final String name;
   final String note;
   final bool builtIn;
-  final ProfileMode mode;
   final MusicSettings music;
   final SafetySettings safety;
   final PulseShape shape;
@@ -27,7 +18,6 @@ class Profile {
     required this.name,
     this.note = '',
     this.builtIn = false,
-    this.mode = ProfileMode.pulseTrain,
     this.music = const MusicSettings(),
     this.safety = const SafetySettings(),
     PulseShape? shape,
@@ -38,7 +28,6 @@ class Profile {
     String? name,
     String? note,
     bool builtIn = false,
-    ProfileMode? mode,
     MusicSettings? music,
     SafetySettings? safety,
     PulseShape? shape,
@@ -46,7 +35,6 @@ class Profile {
     name: name ?? this.name,
     note: note ?? this.note,
     builtIn: builtIn,
-    mode: mode ?? this.mode,
     music: music ?? this.music,
     safety: safety ?? this.safety,
     shape: shape ?? this.shape,
@@ -80,8 +68,4 @@ class Profile {
     }
     return null;
   }
-
-  /// Whether this profile can run now: pulse train with 1–16 voices.
-  /// The square test waveform needs M4.
-  bool get supportedNow => mode == ProfileMode.pulseTrain;
 }

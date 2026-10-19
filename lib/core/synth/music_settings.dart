@@ -22,19 +22,6 @@ enum VelocityMode {
   density,
 }
 
-/// What happens to a note outside the note range.
-enum RangeMode {
-  /// Move by octaves into the range (default).
-  fold,
-
-  /// Drop the note.
-  drop,
-
-  /// Play it as written, outside the range (song setting "As written",
-  /// 2026-10-15). High notes are thinned by the safety limit like any other.
-  keep,
-}
-
 class MusicSettings {
   static const int minPolyphony = 1;
   static const int maxPolyphony = 16;
@@ -52,10 +39,11 @@ class MusicSettings {
   final int polyphony;
   final VoicePriority priority;
 
-  /// Note range in Hz.
+  /// Note range in Hz: what the coil plays well. The song's fit (one
+  /// shift for the whole song, `range_fit.dart`) aims for it; no single
+  /// note is ever moved or dropped (user 2026-10-15: fold / drop removed).
   final double minFrequency;
   final double maxFrequency;
-  final RangeMode rangeMode;
 
   /// Semitones, −36..36.
   final int transpose;
@@ -80,17 +68,12 @@ class MusicSettings {
 
   final VelocityMode velocity;
 
-  /// One voice only: skip a lower note that just fills a short rest between
-  /// two melody notes (`burst_generator.dart`, melodyGapMax). Off by default
-  /// in the core; songs turn it on (SongSettings.melodyFocus).
-  final bool melodyFocus;
-
   /// Per-channel controls (2026-10-15, like MIDI Clef's channel list).
   /// The lead channel's highest note always gets voice 1 while it plays.
   final int? leadChannel;
 
   /// Octave shift per channel (0-based channel → −3…+3), before the range
-  /// fit and folding.
+  /// fit.
   final Map<int, int> channelOctave;
 
   /// Level per channel, 0–1: the share of that channel's pulses that are
@@ -105,7 +88,6 @@ class MusicSettings {
     this.priority = VoicePriority.highest,
     this.minFrequency = 60,
     this.maxFrequency = 400,
-    this.rangeMode = RangeMode.fold,
     this.transpose = 0,
     this.pitchBend = true,
     this.mutedChannels = const {9},
@@ -114,7 +96,6 @@ class MusicSettings {
     this.soloTracks = const {},
     this.tempo = 1.0,
     this.velocity = VelocityMode.ignore,
-    this.melodyFocus = false,
     this.leadChannel,
     this.channelOctave = const {},
     this.channelLevel = const {},
@@ -128,7 +109,6 @@ class MusicSettings {
     VoicePriority? priority,
     double? minFrequency,
     double? maxFrequency,
-    RangeMode? rangeMode,
     int? transpose,
     bool? pitchBend,
     Set<int>? mutedChannels,
@@ -137,7 +117,6 @@ class MusicSettings {
     Set<int>? soloTracks,
     double? tempo,
     VelocityMode? velocity,
-    bool? melodyFocus,
     Object? leadChannel = _keep,
     Map<int, int>? channelOctave,
     Map<int, double>? channelLevel,
@@ -146,7 +125,6 @@ class MusicSettings {
     priority: priority ?? this.priority,
     minFrequency: minFrequency ?? this.minFrequency,
     maxFrequency: maxFrequency ?? this.maxFrequency,
-    rangeMode: rangeMode ?? this.rangeMode,
     transpose: transpose ?? this.transpose,
     pitchBend: pitchBend ?? this.pitchBend,
     mutedChannels: mutedChannels ?? this.mutedChannels,
@@ -155,7 +133,6 @@ class MusicSettings {
     soloTracks: soloTracks ?? this.soloTracks,
     tempo: tempo ?? this.tempo,
     velocity: velocity ?? this.velocity,
-    melodyFocus: melodyFocus ?? this.melodyFocus,
     leadChannel: identical(leadChannel, _keep)
         ? this.leadChannel
         : leadChannel as int?,

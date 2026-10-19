@@ -29,12 +29,12 @@ void main() {
       expect(b.frequency, closeTo(880, 1e-9));
     });
 
-    test('frequency is the played one: folded into the range', () {
+    test('frequency is the played one (after transpose)', () {
       final t = TrackBuilder()
         ..noteOn(0, 0, 93, 100) // A6 1760 Hz
         ..noteOff(tpq, 0, 93);
       final s = parseMidi(smf(format: 0, division: tpq, tracks: [t.build()]));
-      final g = generate(s, const MusicSettings(maxFrequency: 500));
+      final g = generate(s, const MusicSettings(transpose: -24));
       expect(g.segments.single.frequency, closeTo(440, 1e-9));
       expect(g.segments.single.note, 93); // the written note
     });

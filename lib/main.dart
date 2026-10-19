@@ -3,22 +3,22 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import 'app/generator/generator_controller.dart';
+import 'app/live/live_controller.dart';
+import 'app/live/midi_source.dart';
 import 'app/output/arm_controller.dart';
 import 'app/output/audio_output.dart';
 import 'app/output/output_options.dart';
 import 'app/output/volume_guard.dart';
-import 'app/generator/generator_controller.dart';
-import 'app/live/live_controller.dart';
-import 'app/live/midi_source.dart';
 import 'app/player/player_controller.dart';
 import 'app/storage/library_folder.dart';
 import 'app/storage/profile_store.dart';
 import 'app/storage/recent_files.dart';
 import 'app/storage/song_settings_store.dart';
 import 'app/ui/app_shell.dart';
+import 'app/ui/generator/generator_page.dart';
 import 'app/ui/library/library_page.dart';
 import 'app/ui/live/live_page.dart';
-import 'app/ui/generator/generator_page.dart';
 import 'app/ui/more/settings_page.dart';
 import 'app/ui/player/player_page.dart';
 import 'app/ui/profiles/profiles_page.dart';

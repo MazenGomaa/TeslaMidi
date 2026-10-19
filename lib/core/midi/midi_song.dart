@@ -113,10 +113,6 @@ class MidiSong {
     required this.tempoMap,
     required this.duration,
   });
-
-  /// Channels that have at least one note, ascending.
-  List<int> get usedChannels =>
-      (notes.map((n) => n.channel).toSet().toList()..sort());
 }
 
 /// Thrown for any file the parser cannot or will not play. [message] is meant

@@ -53,9 +53,6 @@ class EventPass {
   ]);
 
   factory EventPass.run(MidiSong song, Profile profile, int sampleRate) {
-    if (profile.mode != ProfileMode.pulseTrain) {
-      throw UnsupportedError('${profile.mode} is not available yet (M4).');
-    }
     final g = generate(song, profile.music);
     final events = mergeBursts(
       g.bursts,

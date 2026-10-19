@@ -130,9 +130,6 @@ class SongSettings {
     soloTracks: soloTracks,
     pitchBend: pitchBend,
     velocity: velocity,
-    // No single note is ever moved or dropped for the range: every note
-    // plays at its (shifted) written pitch; the safety limit thins high ones.
-    rangeMode: RangeMode.keep,
     leadChannel: lead,
     channelOctave: octave,
     channelLevel: {for (final e in level.entries) e.key: e.value / 100},

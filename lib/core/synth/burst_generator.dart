@@ -33,9 +33,6 @@ class _Instance implements HeldNote {
   final double start;
   double release;
 
-  /// Octave shift fixed at note start (fold), or null if dropped.
-  int? octaveShift;
-
   _Instance(
     this.id,
     this.channel,
@@ -87,19 +84,8 @@ class _Point {
   _Point(this.time, this.kind, this.order, {this.instance, this.event});
 }
 
-/// Melody focus (2026-10-15): with one voice, a lower note that only fills
-/// a short rest between two melody notes is skipped, so the rest stays a
-/// rest. Shorter than this…
-const melodyGapMax = 0.3; // seconds of playback time
-
-/// …and at least this many semitones below the melody notes on both sides.
-/// Both values are tuned on the user's songs (Soviet March: accompaniment
-/// A3s between melody notes), UNVERIFIED as general rules.
-const melodyGapInterval = 5;
-
 /// One note holding one voice from [start] to [end] (playback seconds), at
-/// [frequency] (after transpose, channel octave and folding). For the note
-/// view.
+/// [frequency] (after transpose and channel octave). For the note view.
 class VoiceSegment {
   final int note;
   final int channel;
@@ -132,14 +118,9 @@ List<Burst> generateBursts(MidiSong song, MusicSettings settings) =>
 /// [generateBursts] plus who held each voice when.
 Generated generate(MidiSong song, MusicSettings settings) {
   final points = _points(song, settings);
-  var mutes = const <_Mute>[];
-  if (settings.melodyFocus && settings.polyphony == 1) {
-    // First pass: who holds the voice when. Second pass: without fill-ins.
-    mutes = _fillInMutes(_run(points, settings, const [], null, null));
-  }
   final out = <Burst>[];
   final voiced = <VoiceSegment>[];
-  _run(points, settings, mutes, out, voiced);
+  _run(points, settings, out, voiced);
   // Stable: List.sort is not, and ties must stay in voice-processing order
   // (which note a merged event reports).
   final order = List<int>.generate(out.length, (i) => i)
@@ -153,50 +134,6 @@ Generated generate(MidiSong song, MusicSettings settings) {
     ..addAll(sorted);
   voiced.sort((a, b) => a.start.compareTo(b.start));
   return Generated(out, voiced);
-}
-
-/// Notes at or below [ceiling] may not take the voice in [start, end).
-class _Mute {
-  final double start;
-  final double end;
-  final int ceiling;
-  const _Mute(this.start, this.end, this.ceiling);
-}
-
-/// From [start] on, [instance] holds the (single) voice; null = silent.
-class _Segment {
-  final double start;
-  final _Instance? instance;
-  const _Segment(this.start, this.instance);
-}
-
-List<_Mute> _fillInMutes(List<_Segment> segs) {
-  final mutes = <_Mute>[];
-  for (var a = 0; a < segs.length - 1; a++) {
-    final top = segs[a].instance;
-    if (top == null) continue;
-    final gapStart = segs[a + 1].start;
-    int? lowMax;
-    for (var b = a + 1; b < segs.length; b++) {
-      if (segs[b].start - gapStart >= melodyGapMax) break;
-      final inst = segs[b].instance;
-      if (inst == null) continue;
-      // A note well above the fill-in so far closes the gap: the next
-      // melody note.
-      if (lowMax != null && inst.note - lowMax >= melodyGapInterval) {
-        mutes.add(_Mute(gapStart, segs[b].start, lowMax));
-        break;
-      }
-      // Otherwise a note well below the melody note before is a fill-in.
-      if (inst.note <= top.note - melodyGapInterval) {
-        lowMax = lowMax == null ? inst.note : math.max(lowMax, inst.note);
-        continue;
-      }
-      break;
-    }
-  }
-  mutes.sort((x, y) => x.start.compareTo(y.start));
-  return mutes;
 }
 
 List<_Point> _points(MidiSong song, MusicSettings settings) {
@@ -228,41 +165,36 @@ List<_Point> _points(MidiSong song, MusicSettings settings) {
   return points;
 }
 
-/// Plays [points]: allocates voices (skipping [mutes]) and, when [out] is
-/// given, emits bursts into it. Returns who held the first voice when.
-List<_Segment> _run(
+/// Plays [points]: allocates voices, emits bursts into [out] and records
+/// who held each voice when in [voiced].
+void _run(
   List<_Point> points,
   MusicSettings settings,
-  List<_Mute> mutes,
-  List<Burst>? out,
-  List<VoiceSegment>? voiced,
+  List<Burst> out,
+  List<VoiceSegment> voiced,
 ) {
   final bendRaw = List<int>.filled(16, 0);
   final bendRange = List<double>.filled(16, 2);
   double bendOf(int ch) =>
       settings.pitchBend ? bendSemitones(bendRaw[ch], bendRange[ch]) : 0;
 
-  double freqOf(_Instance i) =>
-      noteFrequency(
-        i.note,
-        transpose: settings.transpose,
-        bend: bendOf(i.channel),
-      ) *
-      math.pow(2, i.octaveShift!).toDouble();
+  // Every note at its own pitch: never folded or dropped for the range.
+  double freqOf(_Instance i) => noteFrequency(
+    i.note,
+    transpose: settings.transpose,
+    bend: bendOf(i.channel),
+  );
 
   final held = <_Instance>[];
   final voices = <_Instance, _Voice>{};
   final freed = <_Voice>[];
-  final segments = <_Segment>[];
   final since = <_Instance, double>{};
   void close(_Instance inst, double end, _Voice v) {
     final s = since.remove(inst);
-    if (voiced != null && s != null && end > s) {
+    if (s != null && end > s) {
       voiced.add(VoiceSegment(inst.note, inst.channel, s, end, v.frequency));
     }
   }
-
-  var m = 0; // first mute that may still apply
 
   var p = 0;
   while (p < points.length) {
@@ -274,19 +206,7 @@ List<_Segment> _run(
         case _Kind.release:
           held.remove(pt.instance);
         case _Kind.start:
-          final i = pt.instance!;
-          final base = noteFrequency(
-            i.note,
-            transpose: settings.transpose,
-            bend: bendOf(i.channel),
-          );
-          i.octaveShift = octaveShiftIntoRange(
-            base,
-            settings.minFrequency,
-            settings.maxFrequency,
-            settings.rangeMode,
-          );
-          if (i.octaveShift != null) held.add(i);
+          held.add(pt.instance!);
         case _Kind.bend:
           final e = pt.event! as PitchBendEvent;
           bendRaw[e.channel] = e.value;
@@ -301,31 +221,12 @@ List<_Segment> _run(
     // Allocate voices. A voice that loses its note keeps its pending burst
     // time; a note taking over before that time continues its phase instead
     // of firing at once (no double pulse at a note change).
-    // Mutes are sorted by start; nested ones may overlap: take the highest
-    // ceiling of those active at t.
-    while (m < mutes.length && mutes[m].end <= t) {
-      m++;
-    }
-    int? ceiling;
-    for (var k = m; k < mutes.length && mutes[k].start <= t; k++) {
-      final mu = mutes[k];
-      if (mu.end > t && (ceiling == null || mu.ceiling > ceiling)) {
-        ceiling = mu.ceiling;
-      }
-    }
-    final eligible = ceiling == null
-        ? held
-        : held.where((i) => i.note > ceiling!).toList();
     final chosen = chooseVoices(
-      eligible,
+      held,
       settings.polyphony,
       settings.priority,
       lead: settings.leadChannel,
     );
-    final first = chosen.isEmpty ? null : chosen.first;
-    if (segments.isEmpty || segments.last.instance != first) {
-      segments.add(_Segment(t, first));
-    }
     voices.removeWhere((inst, v) {
       if (chosen.contains(inst)) return false;
       close(inst, t, v);
@@ -360,7 +261,7 @@ List<_Segment> _run(
           settings.levelOf(inst.channel);
       while (v.next < end) {
         if (v.density >= 1) {
-          out?.add(Burst(v.next, inst.note, inst.channel, inst.velocity));
+          out.add(Burst(v.next, inst.note, inst.channel, inst.velocity));
           v.density -= 1;
         }
         v.density += share;
@@ -373,7 +274,6 @@ List<_Segment> _run(
   for (final e in voices.entries.toList()) {
     close(e.key, last, e.value);
   }
-  return segments;
 }
 
 List<_Instance> _instances(MidiSong song, MusicSettings settings) {

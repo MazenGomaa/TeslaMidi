@@ -5,9 +5,9 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tesla_midi/core/generator/generator_settings.dart';
 import 'package:tesla_midi/core/generator/generator_synth.dart';
+import 'package:tesla_midi/core/generator/waveform.dart';
 import 'package:tesla_midi/core/render/pulse_renderer.dart';
 import 'package:tesla_midi/core/render/pulse_shape.dart';
-import 'package:tesla_midi/core/render/waveform_renderer.dart';
 import 'package:tesla_midi/core/safety/safety_engine.dart';
 import 'package:tesla_midi/core/safety/safety_settings.dart';
 
@@ -287,6 +287,20 @@ void main() {
   });
 
   group('waveform mode', () {
+    test('waveforms: start at zero going up, symmetric around zero', () {
+      for (final w in TestWaveform.values) {
+        var sum = 0.0;
+        const n = 10000;
+        for (var i = 0; i < n; i++) {
+          final v = waveformValue(w, i / n);
+          expect(v.abs(), lessThanOrEqualTo(1.0));
+          sum += v;
+        }
+        expect(sum / n, closeTo(0, 1e-3), reason: '$w');
+        expect(waveformValue(w, 0.01), greaterThan(0), reason: '$w');
+      }
+    });
+
     test('square cycles at ±A; dropped cycles are zero; limit holds', () {
       final g = GeneratorSynth(
         const GeneratorSettings(

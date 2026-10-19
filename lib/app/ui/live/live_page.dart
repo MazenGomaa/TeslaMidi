@@ -3,6 +3,8 @@
 /// meter, and the keyboard taking the rest of the height.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/midi/channel_info.dart' show noteName;
@@ -10,8 +12,8 @@ import '../../live/live_controller.dart';
 import '../../player/player_controller.dart';
 import '../player/profile_chip.dart';
 import '../theme.dart';
-import 'keyboard.dart';
 import '../widgets/tab_listenable_builder.dart';
+import 'keyboard.dart';
 
 class LivePage extends StatefulWidget {
   final LiveController live;
@@ -26,7 +28,7 @@ class _LivePageState extends State<LivePage> {
   @override
   void initState() {
     super.initState();
-    widget.live.refreshDevices();
+    unawaited(widget.live.refreshDevices());
   }
 
   @override

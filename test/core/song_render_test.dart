@@ -39,7 +39,6 @@ void main() {
         'KB0032 DRSSTC, RP1 at minimum',
         'KB0032 DRSSTC duet, RP1 at minimum',
         'All Voices',
-        'Square test',
       ]);
       // RP1 fully down (user's scope, 2026-10-15): same 5 % duty.
       final low = byName['KB0032 DRSSTC, RP1 at minimum']!;
@@ -61,7 +60,6 @@ void main() {
         final k = byName[name]!;
         expect(k.music.minFrequency, 65);
         expect(k.music.maxFrequency, 392);
-        expect(k.music.rangeMode, RangeMode.fold);
         expect(k.safety.maxBps, 400);
         expect(k.safety.allowance, 0.020);
         expect(k.safety.minGap, 0.0005);
@@ -132,7 +130,6 @@ void main() {
         ),
         (3, VoicePriority.newest, 800, 70, 600),
       );
-      expect(byName['Square test']!.mode, ProfileMode.squareTest);
       for (final p in builtInProfiles) {
         expect(p.builtIn, isTrue);
         expect(p.safety.allowance, SafetySettings.defaultAllowance);
@@ -157,21 +154,6 @@ void main() {
         expect(withNote, isNot(contains('Bring-up')));
       },
     );
-
-    test('all pulse-train profiles are offered; square test waits for M4', () {
-      expect(builtInProfiles.where((p) => p.supportedNow).map((p) => p.name), [
-        'Bring-up',
-        'Small SSTC',
-        'Small DRSSTC',
-        'Medium DRSSTC',
-        'Chords (careful)',
-        'KB0032 DRSSTC',
-        'KB0032 DRSSTC duet',
-        'KB0032 DRSSTC, RP1 at minimum',
-        'KB0032 DRSSTC duet, RP1 at minimum',
-        'All Voices',
-      ]);
-    });
   });
 
   group('two-pass render', () {
@@ -277,18 +259,11 @@ void main() {
       expect(late.droppedLimit, plan.totals.droppedLimit);
     });
 
-    test('square-test profile is refused until M4', () {
-      final sq = builtInProfiles.firstWhere(
-        (p) => p.mode == ProfileMode.squareTest,
-      );
-      expect(() => EventPass.run(song, sq, rate), throwsUnsupportedError);
-    });
-
     test('real 5-minute file renders with the M1 profiles', () {
       final bytes = File('test/fixtures/real/mozart_k525_mvt1.mid')
           .readAsBytesSync();
       final real = parseMidi(bytes);
-      for (final profile in builtInProfiles.where((p) => p.supportedNow)) {
+      for (final profile in builtInProfiles) {
         final sw = Stopwatch()..start();
         final pass = EventPass.run(real, profile, rate);
         final safety = profile.effectiveSafety().settings;

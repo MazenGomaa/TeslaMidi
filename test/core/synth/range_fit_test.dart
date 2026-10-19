@@ -1,15 +1,12 @@
-import 'dart:math';
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tesla_midi/core/midi/midi_song.dart';
 import 'package:tesla_midi/core/midi/smf_parser.dart';
 import 'package:tesla_midi/core/midi/smf_writer.dart';
 import 'package:tesla_midi/core/profile/builtin_profiles.dart';
+import 'package:tesla_midi/core/song_settings.dart';
 import 'package:tesla_midi/core/synth/burst_generator.dart';
 import 'package:tesla_midi/core/synth/note_mapper.dart';
 import 'package:tesla_midi/core/synth/range_fit.dart';
-import 'package:tesla_midi/core/song_settings.dart';
-import 'package:tesla_midi/core/synth/music_settings.dart';
 
 /// Like the user's file (device check, 2026-10-15): a high melody (B4–F#6)
 /// and a bass line on the SAME channel, so channels cannot separate them.
@@ -48,33 +45,6 @@ void main() {
   test('picks the octave shift that keeps the played line in range', () {
     final shift = bestOctaveShift(highMelodyWithBass(), kb.music);
     expect(shift, -24);
-  });
-
-  test('without the shift, folding breaks the melody contour; with it, '
-      'every melody note keeps its interval', () {
-    final song = highMelodyWithBass();
-    List<(int, double)> played(int transpose) {
-      final b = generateBursts(song, kb.music.copyWith(transpose: transpose));
-      final out = <(int, double)>[];
-      for (var i = 1; i < b.length; i++) {
-        if (b[i].note == b[i - 1].note &&
-            (out.isEmpty || out.last.$1 != b[i].note)) {
-          out.add((b[i].note, 1 / (b[i].time - b[i - 1].time)));
-        }
-      }
-      return out;
-    }
-
-    // Octave each note was moved by, relative to the file + transpose.
-    // Melody notes only (≥ 70): in the short gaps between melody notes the
-    // single voice briefly goes to the bass, which may still fold.
-    Set<int> octaveMoves(int transpose) => {
-      for (final (n, hz) in played(transpose))
-        if (n >= 70)
-          (log(hz / noteFrequency(n, transpose: transpose)) / ln2).round(),
-    };
-    expect(octaveMoves(0).length, greaterThan(1)); // mixed: contour broken
-    expect(octaveMoves(-24), {0}); // nothing folded: contour intact
   });
 
   test('a song that already fits is left alone', () {
@@ -138,16 +108,11 @@ void main() {
     // A5 (880 Hz) is above KB0032's 392 Hz.
     final song = parseMidi(writeSmf([const TuneNote(0, 1, 81)]));
     final m = const SongSettings(fit: FitMode.asWritten).applyTo(kb);
-    expect(m.rangeMode, RangeMode.keep);
     final g = generate(song, m);
     expect(g.segments.single.frequency, closeTo(880, 1e-9));
   });
 
   test('Shift modes move the whole song only: leftovers are not folded', () {
-    for (final fit in [FitMode.octaves, FitMode.anyKey]) {
-      final m = SongSettings(fit: fit).applyTo(kb);
-      expect(m.rangeMode, RangeMode.keep, reason: '$fit');
-    }
     // A song wider than KB0032's range (36–67): G3..C#6 shifted −24 still
     // leaves its top above the range; that top note keeps its interval.
     final song = parseMidi(

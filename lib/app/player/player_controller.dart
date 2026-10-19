@@ -10,14 +10,13 @@ import '../../core/midi/smf_parser.dart';
 import '../../core/profile/builtin_profiles.dart';
 import '../../core/profile/profile.dart';
 import '../../core/render/pulse_renderer.dart';
-import '../../core/safety/safety_engine.dart' show Verdict;
-import '../../core/tools/wav.dart';
 import '../../core/safety/safety_settings.dart';
 import '../../core/song_render.dart';
 import '../../core/song_settings.dart';
-import '../../core/synth/music_settings.dart';
 import '../../core/synth/burst_generator.dart';
+import '../../core/synth/music_settings.dart';
 import '../../core/synth/range_fit.dart';
+import '../../core/tools/wav.dart';
 import '../output/arm_controller.dart';
 import '../output/audio_output.dart';
 import '../output/output_session.dart';
@@ -89,7 +88,7 @@ class PlayerController extends ChangeNotifier implements OutputClient {
   }
 
   /// Output polarity for the connected receiver (signal-design.md §3a).
-  /// Saved on the device; changeable only while not playing.
+  /// Saved on the device; a change while playing applies at once.
   OutputPolarity polarity = OutputPolarity.normal;
 
   Future<void> loadSettings() async {
@@ -147,10 +146,7 @@ class PlayerController extends ChangeNotifier implements OutputClient {
 
   List<StoredProfile> get profileEntries =>
       profileStore?.all ??
-      [
-        for (final p in builtInProfiles.where((p) => p.supportedNow))
-          StoredProfile('builtin:${p.name}', p),
-      ];
+      [for (final p in builtInProfiles) StoredProfile('builtin:${p.name}', p)];
   List<Profile> get profiles => [for (final e in profileEntries) e.profile];
   late Profile profile = profiles.first;
   late String profileId = profileEntries.first.id;
@@ -196,32 +192,10 @@ class PlayerController extends ChangeNotifier implements OutputClient {
     }
   }
 
-  PulseRenderer _rendererFor(RenderPlan plan, Profile p, int rate) =>
+  PulseRenderer _rendererFor(Profile p, int rate) =>
       PulseRenderer(p.shape, rate, polarity: polarity);
 
-  RenderPlan? _lastPlan;
   double _lastOutTime = 0;
-
-  /// The last [max] safety decisions up to the play position (raw event
-  /// log), newest last; times in song seconds.
-  List<({double time, Verdict verdict})> eventLog({int max = 200}) {
-    final plan = _lastPlan;
-    if (plan == null) return const [];
-    final all =
-        <({double time, Verdict verdict})>[
-            for (final t in plan.accepted) (time: t, verdict: Verdict.accepted),
-            for (final t in plan.droppedGap)
-              (time: t, verdict: Verdict.droppedGap),
-            for (final t in plan.droppedLimit)
-              (time: t, verdict: Verdict.droppedLimit),
-          ].where((e) => e.time <= _lastOutTime).toList()
-          ..sort((a, b) => a.time.compareTo(b.time));
-    final tail = all.length > max ? all.sublist(all.length - max) : all;
-    return [
-      for (final e in tail)
-        (time: e.time - plan.songZero + plan.songStart, verdict: e.verdict),
-    ];
-  }
 
   /// The whole song as pulse audio (current profile, limits, polarity),
   /// saved where the user chooses. Returns a message for the user.
@@ -339,7 +313,6 @@ class PlayerController extends ChangeNotifier implements OutputClient {
   PlaybackStats stats = PlaybackStats.zero;
 
   SafetySettings get safety => profile.effectiveSafety().settings;
-  List<String> get safetyNotes => profile.effectiveSafety().notes;
 
   // ---- loading ----
 
@@ -451,8 +424,8 @@ class PlayerController extends ChangeNotifier implements OutputClient {
     }
   }
 
-  /// Selects a profile (by store id when given). Allowed while playing:
-  /// playback restarts at the current position (resume rule).
+  /// Selects a profile (by store id when given). Allowed while playing: it
+  /// applies at once, without silence (live switch).
   Future<void> selectProfile(Profile p, {String? id}) async {
     if (state == PlayerState.loading) return;
     profile = p;
@@ -470,8 +443,8 @@ class PlayerController extends ChangeNotifier implements OutputClient {
     await _settingsChanged();
   }
 
-  /// Changes this song's settings. Allowed while playing: playback restarts
-  /// at the same musical position (0.5 s exact zero, full buckets).
+  /// Changes this song's settings. Allowed while playing: it applies at once
+  /// at the same musical position, without silence (live switch).
   Future<void> setSongSettings(SongSettings s) async {
     if (state == PlayerState.loading) return;
     final oldTempo = songSettings.tempo;
@@ -483,7 +456,7 @@ class PlayerController extends ChangeNotifier implements OutputClient {
   }
 
   /// Moves the play position (seconds of playback). While playing, output
-  /// restarts there after 0.5 s of exact zero with full buckets.
+  /// restarts there after the lead-in of exact zero with full buckets.
   Future<void> seek(double seconds) async {
     if (_pass == null || state == PlayerState.loading) return;
     final target = seconds.clamp(0.0, duration).toDouble();
@@ -542,9 +515,6 @@ class PlayerController extends ChangeNotifier implements OutputClient {
 
   /// Jumps by [delta] seconds (±10 s buttons).
   Future<void> skip(double delta) => seek(position + delta);
-
-  /// Back to the start (same rule as any seek).
-  Future<void> rewind() => seek(0);
 
   /// Repeat: off → song → A–B (A–B only when both points are set).
   Future<void> setRepeat(RepeatMode m) async {
@@ -743,8 +713,7 @@ class PlayerController extends ChangeNotifier implements OutputClient {
       at: t,
       songAt: songAt,
     );
-    tl.add(at, plan, _rendererFor(plan, p, rate));
-    _lastPlan = plan;
+    tl.add(at, plan, _rendererFor(p, rate));
     _pass = pass;
     _passTempo = tempo;
     if (_allWritten && _nextFrame < tl.totalFrames) {
@@ -823,7 +792,7 @@ class PlayerController extends ChangeNotifier implements OutputClient {
     } while (!identical(pass, _pass));
     final timeline = PlaybackTimeline(
       plan,
-      _rendererFor(plan, effectiveProfile, rate),
+      _rendererFor(effectiveProfile, rate),
     );
     final started = await arm.session.start(token, rate);
     // Overtaken while starting (Pause, Stop, Disarm, another source).
@@ -835,7 +804,6 @@ class PlayerController extends ChangeNotifier implements OutputClient {
       notifyListeners();
       return;
     }
-    _lastPlan = plan;
     final session = ++_session;
     _timeline = timeline;
     _lastOutTime = 0;
@@ -890,7 +858,7 @@ class PlayerController extends ChangeNotifier implements OutputClient {
     position = timeline.songTimeAt(outTime).clamp(0, duration).toDouble();
     final loop = activeLoop;
     if (loop != null && position >= loop.b) {
-      // A–B: back to A by the resume rule (0.5 s zero, full buckets).
+      // A–B: back to A by the resume rule (lead-in zero, full buckets).
       await seek(loop.a);
       return;
     }
@@ -915,7 +883,7 @@ class PlayerController extends ChangeNotifier implements OutputClient {
   }
 
   /// Pause: stop output at once and remember the song position. Resume
-  /// starts with 0.5 s of silence and full buckets (RenderPlan).
+  /// starts with the lead-in of silence and full buckets (RenderPlan).
   Future<void> pause() async {
     if (_starting) {
       // Pressed again before the track started: cancel the start.

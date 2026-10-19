@@ -10,10 +10,10 @@ import '../../../core/song_settings.dart';
 import '../../output/volume_guard.dart';
 import '../../player/player_controller.dart';
 import '../theme.dart';
+import '../widgets/tab_listenable_builder.dart';
 import 'profile_chip.dart';
 import 'scope_display.dart';
 import 'song_settings_page.dart';
-import '../widgets/tab_listenable_builder.dart';
 
 class PlayerPage extends StatelessWidget {
   final PlayerController player;

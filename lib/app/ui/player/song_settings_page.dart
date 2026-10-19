@@ -136,7 +136,7 @@ class SongSettingsPage extends StatelessWidget {
               ),
               const SizedBox(height: 6),
               if (player.channels.isEmpty)
-                Text('No channels (test signal).', style: t.bodySmall),
+                Text('No channels with notes.', style: t.bodySmall),
               for (final c in player.channels) ...[
                 _ChannelCard(info: c, settings: s, onChanged: set),
                 const SizedBox(height: 6),

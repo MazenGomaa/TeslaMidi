@@ -10,6 +10,7 @@ import 'audio_output.dart';
 enum SampleRateChoice { native, rate44100, rate48000 }
 
 class OutputOptions extends ChangeNotifier {
+  /// Key kept from the developer-options era, so a saved choice survives.
   static const String sampleRateKey = 'devSampleRate';
   static const String leadInKey = 'leadIn';
   static const String idleKey = 'idleDisarmSeconds';
@@ -40,9 +41,6 @@ class OutputOptions extends ChangeNotifier {
 
   /// Disarm after this many seconds with no output (default 20 s).
   int idleSeconds = 20;
-
-  /// True when an option differs from its default.
-  bool get changed => sampleRate != SampleRateChoice.native;
 
   Future<void> load() async {
     final r = await settings?.getString(sampleRateKey);

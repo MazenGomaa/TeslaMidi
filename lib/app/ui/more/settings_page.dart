@@ -1,7 +1,7 @@
 /// Settings: everything that is not per song, in one place (user
 /// 2026-10-15: settings were scattered). Output (polarity, volume warning,
-/// sample rate), Profiles, Tools (export, help), About. There are no hidden
-/// developer options any more (M6): bench tools are in the Generator tab.
+/// sample rate, silence before playing, auto-disarm), Profiles, Tools
+/// (export, help), About. Bench tools are in the Generator tab.
 library;
 
 import 'package:flutter/material.dart';
@@ -10,9 +10,9 @@ import '../../../core/render/pulse_renderer.dart';
 import '../../output/output_options.dart';
 import '../../output/volume_guard.dart';
 import '../../player/player_controller.dart';
+import '../widgets/tab_listenable_builder.dart';
 import 'credits_page.dart';
 import 'help_page.dart';
-import '../widgets/tab_listenable_builder.dart';
 
 /// Shown in About; keep in step with pubspec.yaml.
 const appVersion = '1.0.0';

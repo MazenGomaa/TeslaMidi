@@ -9,9 +9,9 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import '../../../core/generator/generator_settings.dart';
+import '../../../core/generator/waveform.dart';
 import '../../../core/render/pulse_renderer.dart';
 import '../../../core/render/pulse_shape.dart';
-import '../../../core/render/waveform_renderer.dart' show TestWaveform;
 import '../../../core/safety/safety_settings.dart';
 import '../../generator/generator_controller.dart';
 import '../../player/player_controller.dart';

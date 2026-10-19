@@ -182,14 +182,30 @@ class _ProfilesPageState extends State<ProfilesPage> {
       );
     }
 
-    final builtIns = store.builtIns
-        .where((e) => e.profile.supportedNow)
-        .toList();
+    final builtIns = store.builtIns.toList();
     return Scaffold(
       appBar: AppBar(title: const Text('Profiles')),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
         children: [
+          // Files that were clamped or skipped at start: shown until
+          // dismissed (once per app start).
+          if (store.loadNotes.isNotEmpty)
+            Card(
+              key: const Key('profileLoadNotes'),
+              child: ListTile(
+                leading: const Icon(Icons.info_outline, color: Tokens.hazard),
+                title: const Text(
+                  'Some saved profiles were changed or skipped',
+                ),
+                subtitle: Text(store.loadNotes.join('\n')),
+                trailing: IconButton(
+                  tooltip: 'Dismiss',
+                  icon: const Icon(Icons.close),
+                  onPressed: () => setState(store.loadNotes.clear),
+                ),
+              ),
+            ),
           Row(
             children: [
               Expanded(

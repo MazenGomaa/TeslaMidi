@@ -1,6 +1,6 @@
-import 'package:flutter/foundation.dart';
-
 import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 
 import 'audio_output.dart';
 import 'output_session.dart';

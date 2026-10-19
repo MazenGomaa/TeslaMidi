@@ -96,7 +96,7 @@ class LiveSynth {
   final List<({double time, PulseRenderer renderer})> _recent = [];
   final Queue<double> _lastSecond = Queue();
 
-  /// The last [logSize] safety decisions (developer options: raw event log).
+  /// The last [logSize] safety decisions (raw event log).
   static const int logSize = 200;
   final Queue<({double time, Verdict verdict})> log = Queue();
 
@@ -222,20 +222,13 @@ class LiveSynth {
 
   // ---- voices ----
 
-  double? _frequency(_Held h) {
-    final base = noteFrequency(
-      h.note,
-      transpose: _music.transpose,
-      bend: _music.pitchBend ? bendSemitones(_bend[h.channel], 2) : 0,
-    );
-    final shift = octaveShiftIntoRange(
-      base,
-      _music.minFrequency,
-      _music.maxFrequency,
-      _music.rangeMode,
-    );
-    return shift == null ? null : base * math.pow(2, shift).toDouble();
-  }
+  /// Every note plays at its own pitch (never folded or dropped; the
+  /// safety limit thins high notes).
+  double? _frequency(_Held h) => noteFrequency(
+    h.note,
+    transpose: _music.transpose,
+    bend: _music.pitchBend ? bendSemitones(_bend[h.channel], 2) : 0,
+  );
 
   void _allocate() {
     final t = _t;

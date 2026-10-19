@@ -17,3 +17,8 @@ linter:
     - unawaited_futures
     - always_declare_return_types
     - prefer_single_quotes
+    - unreachable_from_main
+    - discarded_futures
+    - cancel_subscriptions
+    - close_sinks
+    - directives_ordering

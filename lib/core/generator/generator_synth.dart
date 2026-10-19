@@ -17,11 +17,11 @@ import 'dart:typed_data';
 
 import '../render/pulse_renderer.dart';
 import '../render/pulse_shape.dart';
-import '../render/waveform_renderer.dart' show TestWaveform, waveformValue;
 import '../safety/safety_engine.dart';
 import '../safety/safety_settings.dart';
 import '../song_render.dart' show clampLeadIn, startSilence;
 import 'generator_settings.dart';
+import 'waveform.dart';
 
 class _Tone {
   /// Next burst = anchor + count / frequency while the frequency stays the

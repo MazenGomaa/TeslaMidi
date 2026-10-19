@@ -7,16 +7,17 @@ import 'package:tesla_midi/app/output/arm_controller.dart';
 import 'package:tesla_midi/app/output/audio_output.dart';
 import 'package:tesla_midi/app/player/player_controller.dart';
 import 'package:tesla_midi/app/storage/recent_files.dart';
-import 'package:tesla_midi/core/tunes/builtin_tunes.dart';
-import 'package:tesla_midi/core/synth/burst_generator.dart';
-import 'package:tesla_midi/core/safety/safety_engine.dart' show Verdict;
-import 'package:tesla_midi/core/song_settings.dart';
 import 'package:tesla_midi/core/render/pulse_renderer.dart';
+import 'package:tesla_midi/core/song_settings.dart';
+import 'package:tesla_midi/core/synth/burst_generator.dart';
+import 'package:tesla_midi/core/tunes/builtin_tunes.dart';
 
 import '../support/midi_builder.dart';
 
 /// Fake native side: mirrors the native arm gate and records writes.
 class FakeOutput implements AudioOutput {
+  // A test fake: it lives as long as the test.
+  // ignore: close_sinks
   final events$ = StreamController<OutputEvent>.broadcast();
   bool nativeArmed = false;
   bool running = false;
@@ -465,7 +466,7 @@ void main() {
       expect(player.position, player.duration); // clamped
       await player.skip(-0.5);
       expect(player.position, closeTo(player.duration - 0.5, 1e-9));
-      await player.rewind();
+      await player.seek(0);
       expect(player.position, 0);
       expect(player.state, PlayerState.ready);
     });
@@ -659,19 +660,6 @@ void main() {
       expect(String.fromCharCodes(b.sublist(0, 4)), 'RIFF');
       // 0.5 s silence + 2 s song at 48 kHz, 16-bit mono.
       expect(b.length - 44, closeTo(2.5 * 48000 * 2, 4800));
-    });
-
-    test('event log lists decisions up to the play position', () async {
-      await player.load('song.mid', twoSecondSong());
-      await arm.arm();
-      await player.play();
-      await pumpEventQueue();
-      out.playedFrames = 48000; // 0.5 s silence + 0.5 s of song
-      await Future<void>.delayed(const Duration(milliseconds: 150));
-      final log = player.eventLog();
-      expect(log, isNotEmpty);
-      expect(log.last.time, lessThanOrEqualTo(0.5 + 1e-9));
-      expect(log.every((e) => e.verdict == Verdict.accepted), isTrue);
     });
 
     test('forced sample rate applies to the next pass', () async {

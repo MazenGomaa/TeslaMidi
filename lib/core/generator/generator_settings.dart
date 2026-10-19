@@ -4,8 +4,8 @@
 library;
 
 import '../render/pulse_shape.dart';
-import '../render/waveform_renderer.dart' show TestWaveform;
 import '../safety/safety_settings.dart';
+import 'waveform.dart';
 
 /// Pulse train (one burst per period) or a single-voice test waveform
 /// (signal-design.md §5).
@@ -54,7 +54,7 @@ class GeneratorSettings {
   final double fmDepth;
   final double fmRate;
 
-  final TestWaveform waveform; // never none
+  final TestWaveform waveform;
   final double squareWidth; // fraction of the period at +A
 
   /// Pulse shape: A, W (s), k, R (s), as signal-design.md §3.
@@ -136,7 +136,7 @@ class GeneratorSettings {
       sweepLoop: sweepLoop,
       fmDepth: _c(fmDepth, 0, maxFmDepth),
       fmRate: _c(fmRate, minFmRate, maxFmRate),
-      waveform: waveform == TestWaveform.none ? TestWaveform.square : waveform,
+      waveform: waveform,
       squareWidth: _c(squareWidth, minSquareWidth, maxSquareWidth),
       amplitude: _c(
         amplitude,
@@ -408,7 +408,7 @@ class GeneratorPreset {
   );
 }
 
-/// Built-in presets (the old developer-options test signals and a few more).
+/// Built-in presets (bench test signals and a few more).
 /// All use the default limits.
 const List<GeneratorPreset> builtinPresets = [
   GeneratorPreset(

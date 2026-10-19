@@ -11,7 +11,6 @@ import '../../core/live/live_synth.dart';
 import '../../core/live/midi_stream.dart';
 import '../../core/profile/profile.dart';
 import '../../core/safety/safety_engine.dart';
-import '../../core/synth/music_settings.dart';
 import '../output/arm_controller.dart';
 import '../output/audio_output.dart';
 import '../output/output_session.dart';
@@ -80,22 +79,8 @@ class LiveController extends ChangeNotifier implements OutputClient {
   bool scanning = false;
 
   /// Live uses the player's profile (song settings are per file), with every
-  /// note at its own pitch: no single note is folded or dropped for the
-  /// range (user 2026-10-15); the safety limit thins high notes.
-  Profile get profile {
-    final base = player.profile;
-    if (!identical(base, _liveBase)) {
-      _liveBase = base;
-      _live = base.copyWith(
-        music: base.music.copyWith(rangeMode: RangeMode.keep),
-        builtIn: base.builtIn,
-      );
-    }
-    return _live!;
-  }
-
-  Profile? _liveBase;
-  Profile? _live;
+  /// note at its own pitch (the safety limit thins high notes).
+  Profile get profile => player.profile;
 
   Future<void> refreshDevices() async {
     final m = midi;
@@ -192,11 +177,6 @@ class LiveController extends ChangeNotifier implements OutputClient {
     }
     notifyListeners();
   }
-
-  /// The last safety decisions of the live synth (developer options); times
-  /// in seconds since live output started.
-  List<({double time, Verdict verdict})> eventLog() =>
-      _synth?.log.toList() ?? const [];
 
   /// Stops live output at once (exact zero: the track is flushed).
   Future<void> stop({String? reason}) async {

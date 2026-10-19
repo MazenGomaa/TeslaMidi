@@ -1,8 +1,7 @@
 /// Fits a whole song into the note range by octaves (device check M2a,
-/// 2026-10-15). Folding moves each note on its own, so in a song wider than
-/// the range neighbouring notes can move by different octaves and the
-/// melody contour breaks. Shifting the whole song first keeps the intervals;
-/// folding then only touches the few notes still outside.
+/// 2026-10-15). Shifting the whole song keeps every interval; notes still
+/// outside the range play as written (no single note is moved: folding broke
+/// the melody contour and was removed).
 library;
 
 import 'dart:math' as math;
@@ -28,10 +27,10 @@ int bestOctaveShift(MidiSong song, MusicSettings music) =>
 /// the starting point.
 ///
 /// Octave shifts keep the key. With [keyChange] every semitone is tried
-/// (2026-10-15: on the user's songs an octave shift left 8 % and 21 % of the
-/// melody folded, a key change 1.4 % and 15 %); a key change is used only
-/// when it gains more than [keyChangeMargin] of the played time. Ties go to
-/// the smaller shift.
+/// (2026-10-15: on the user's songs an octave shift left 8 % and 21 % of
+/// the melody outside the range, a key change 1.4 % and 15 %); a key change
+/// is used only when it gains more than [keyChangeMargin] of the played
+/// time. Ties go to the smaller shift.
 int bestShift(MidiSong song, MusicSettings music, {bool keyChange = false}) {
   // Which notes get a voice, and for how long, ignoring the range.
   final open = music.copyWith(

@@ -9,7 +9,7 @@ class PulseShape {
   static const double defaultLobeRatio = 0.6;
   static const double defaultRamp = 100e-6;
 
-  // Ranges (signal-design.md §3). A: normal UI; W, k, R: developer options.
+  // Ranges (signal-design.md §3). A: normal UI; W, k, R: profile Advanced.
   static const double minAmplitude = 0.05, maxAmplitude = 1.0;
   static const double minWidth = 100e-6, maxWidth = 1000e-6;
   static const double minLobeRatio = 0.3, maxLobeRatio = 1.0;

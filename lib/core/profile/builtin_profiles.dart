@@ -158,12 +158,4 @@ final List<Profile> builtInProfiles = List.unmodifiable([
       maxDuty: 0.05,
     ),
   ),
-  Profile(
-    name: 'Square test',
-    note: 'Troubleshooting.',
-    builtIn: true,
-    mode: ProfileMode.squareTest,
-    music: const MusicSettings(minFrequency: 60, maxFrequency: 400),
-    safety: const SafetySettings(maxBps: 400),
-  ),
 ]);

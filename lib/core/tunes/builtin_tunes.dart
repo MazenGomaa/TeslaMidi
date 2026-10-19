@@ -50,8 +50,8 @@ final List<BuiltInTune> testTunes = List.unmodifiable([
   BuiltInTune(
     'test_tone_ladder',
     'Tone ladder 392 to 1568 Hz',
-    'G4, D5, G5, C6, D6, G6 for 2 s each. Notes above the profile\'s range '
-        'are folded; with RP1 at minimum use the RP1-minimum profile.',
+    'G4, D5, G5, C6, D6, G6 for 2 s each. Use the RP1-minimum profile '
+        '(65–988 Hz); with a lower range the song fit shifts the ladder down.',
     writeSmf([
       for (final (i, n) in [67, 74, 79, 84, 86, 91].indexed)
         TuneNote(i * 5.0, 4.0, n),
@@ -60,8 +60,8 @@ final List<BuiltInTune> testTunes = List.unmodifiable([
   BuiltInTune(
     'test_sweep',
     'Tone sweep C2 to C6',
-    'Every semitone for 0.25 s, up then down. Shows the note range and '
-        'folding.',
+    'Every semitone for 0.25 s, up then down. Shows the note range: notes '
+        'above it are thinned by the limit.',
     writeSmf([
       for (var i = 0; i <= 96; i++)
         TuneNote(i * 0.5, 0.45, i <= 48 ? 36 + i : 132 - i),

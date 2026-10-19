@@ -91,15 +91,26 @@ class HelpPage extends StatelessWidget {
             'alarms; their audio still reaches the coil.',
           ),
           p(
-            'Bluetooth adds about 150–300 ms of delay (UNVERIFIED, depends on '
-            'the receiver). For live playing a wired USB-C audio adapter is '
-            'faster.',
+            'Bluetooth adds delay: about half a second with the first test '
+            'receiver (by ear; it depends on the receiver). Live mode shows '
+            'the delay it can measure. For live playing a wired USB-C audio '
+            'adapter is faster. If the first note of a song is missing over '
+            'Bluetooth, set Settings → Output → Silence before playing to 1 s '
+            'or 2 s.',
           ),
           h('Song settings'),
           p(
             'Per channel: Mute, Solo, Lead (that channel always gets voice '
             '1), Octave and Level. Fit to the note range moves the whole song (never single notes) so most of it fits; As written leaves it alone. Everything is remembered '
             'for each file.',
+          ),
+          h('Generator'),
+          p(
+            'A function generator for the bench: a pulse train (or a single '
+            'test waveform) at a set frequency, with gate, sweep, vibrato, a '
+            'second tone and Shots. It uses the same safety engine, limits '
+            'and Arm rules as music. Pass-through and "negative lobe off" '
+            'are for special interrupters only; read their notes first.',
           ),
         ],
       ),

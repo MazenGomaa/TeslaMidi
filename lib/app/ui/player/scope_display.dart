@@ -362,7 +362,8 @@ class _Readout extends StatelessWidget {
   }
 }
 
-/// The note actually played (after transpose and folding), from its Hz.
+/// The note actually played (after transpose and the song's fit), from its
+/// Hz.
 int _playedNote(VoiceSegment s) =>
     (69 + 12 * math.log(s.frequency / 440) / math.ln2).round();
 

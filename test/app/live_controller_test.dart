@@ -7,13 +7,15 @@ import 'package:tesla_midi/app/live/midi_source.dart';
 import 'package:tesla_midi/app/output/arm_controller.dart';
 import 'package:tesla_midi/app/output/audio_output.dart';
 import 'package:tesla_midi/app/player/player_controller.dart';
-import 'package:tesla_midi/core/synth/music_settings.dart';
 
 import 'player_controller_test.dart'
     show FakeFiles, FakeOutput, inline, twoSecondSong;
 
 class FakeMidi implements MidiSource {
+  // Test fakes: they live as long as the test.
+  // ignore: close_sinks
   final bytes$ = StreamController<Uint8List>.broadcast();
+  // ignore: close_sinks
   final changed$ = StreamController<void>.broadcast();
   String? opened;
   @override
@@ -162,8 +164,6 @@ void main() {
     final other = player.profiles[1];
     await player.selectProfile(other);
     expect(live.profile.name, other.name);
-    // Live keeps every note at its pitch, whatever the profile says.
-    expect(live.profile.music.rangeMode, RangeMode.keep);
   });
 
   test('octave buttons move the keyboard and stay in range', () {

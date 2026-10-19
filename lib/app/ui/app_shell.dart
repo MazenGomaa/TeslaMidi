@@ -1,7 +1,7 @@
 /// Every screen's skeleton (docs/design.md §4).
 ///
 /// [AppFrame] wraps the whole navigator, so the safety rail (Arm + Stop) and
-/// the developer warning stay visible above every page, pushed pages
+/// the output warning stay visible above every page, pushed pages
 /// included (screens.md: Stop on every screen that can produce output).
 /// [AppShell] is the tab page with the navigation bar.
 library;
@@ -17,8 +17,8 @@ class AppFrame extends StatelessWidget {
   final VoidCallback onStop;
   final Widget child;
 
-  /// Shows a warning strip while it returns a text (developer options
-  /// changed, music-and-profiles.md §4).
+  /// Shows a warning strip while it returns a text (forced sample rate or a
+  /// custom pulse shape, music-and-profiles.md §4).
   final Listenable? warningSource;
   final String? Function()? warning;
 

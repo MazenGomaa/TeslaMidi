@@ -35,7 +35,7 @@ class SafetySettings {
   /// Max duty as a fraction (0.05 = 5 %). Used only when [onTime] is set.
   final double maxDuty;
 
-  /// Interrupter on-time per burst (seconds), developer option. Null = unset.
+  /// Interrupter on-time per burst (seconds), profile Advanced. Null = unset.
   /// UNVERIFIED / open item Q-S3: no hard range is specified yet.
   final double? onTime;
 

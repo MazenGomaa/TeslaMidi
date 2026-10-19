@@ -258,7 +258,7 @@ void main() {
   });
 
   test('profiles stay usable for live (sanity)', () {
-    for (final Profile p in builtInProfiles.where((p) => p.supportedNow)) {
+    for (final Profile p in builtInProfiles) {
       final s = LiveSynth(p, rate)..noteOn(0, 60, 100);
       expect(() => run(s, 0.7), returnsNormally);
     }

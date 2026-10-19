@@ -28,12 +28,12 @@ class ProfileStore {
 
   final List<StoredProfile> _user = [];
 
-  /// Notes from loading files that needed clamping (shown once).
+  /// Notes from loading files that were clamped or skipped; shown on the
+  /// Profiles page until dismissed.
   final List<String> loadNotes = [];
 
   List<StoredProfile> get builtIns => [
-    for (final p in builtInProfiles.where((p) => p.supportedNow))
-      StoredProfile('builtin:${p.name}', p),
+    for (final p in builtInProfiles) StoredProfile('builtin:${p.name}', p),
   ];
 
   List<StoredProfile> get user => List.unmodifiable(_user);

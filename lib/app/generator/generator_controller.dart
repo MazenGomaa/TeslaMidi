@@ -1,6 +1,7 @@
 /// Generator tab (M6): runs [GeneratorSynth] in real time on the
 /// low-latency output, like live mode. Every setting and the user's presets
-/// are saved; output still needs Arm and starts with 0.5 s of exact zero.
+/// are saved; output still needs Arm and starts with the lead-in of exact
+/// zero (Silence before playing, 0.5–2 s).
 /// Generator, player and live mode never output at the same time.
 library;
 

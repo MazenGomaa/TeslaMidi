@@ -13,7 +13,7 @@ Map<String, Object?> json(Profile p) =>
 
 void main() {
   test('round trip keeps every value, for every built-in profile', () {
-    for (final p in builtInProfiles.where((p) => p.supportedNow)) {
+    for (final p in builtInProfiles) {
       final r = decodeProfile(encodeProfile(p));
       expect(r.notes, isEmpty, reason: p.name);
       final q = r.profile;
@@ -23,7 +23,6 @@ void main() {
       expect(q.music.priority, p.music.priority);
       expect(q.music.minFrequency, p.music.minFrequency);
       expect(q.music.maxFrequency, p.music.maxFrequency);
-      expect(q.music.rangeMode, p.music.rangeMode);
       expect(q.safety.maxBps, p.safety.maxBps);
       expect(q.safety.allowance, closeTo(p.safety.allowance, 1e-15));
       expect(q.safety.minGap, closeTo(p.safety.minGap, 1e-15));
