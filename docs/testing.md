@@ -8,7 +8,7 @@
 
 **Voices**
 - Voice allocation for each priority mode (highest, lowest, newest, outer).
-- Range fold/drop, transpose, pitch bend with RPN range, sustain.
+- Transpose, whole-song range fit (octaves / any key), notes outside the range play as written, pitch bend with RPN range, sustain.
 
 **Safety engine** (property tests over random event streams and random valid settings; invariants from `safety-engine.md` §6):
 - BPS bound in every window; minimum gap never violated.
@@ -32,10 +32,11 @@
 
 **Architecture**
 - No file in the synth core imports `package:flutter/`.
-- Release merged manifest contains no `android.permission.INTERNET` (script or CI step; documented in `CLAUDE.md`).
+- Release merged manifest contains no `android.permission.INTERNET` (`tool/check_release_permissions.sh`; there is no CI, the agent runs it for every release APK).
 
 - **Live mode (M3):** live output equals the file path sample for sample for the same notes; first 0.5 s exact zero; limits hold; sustain; profile change carries the safety state; MIDI byte parser (running status, real-time bytes, SysEx). App: Arm needed, low-latency start, player and live exclusive, focus loss / notification Stop disarm.
-- **Tools (M4):** WAV header; event log; forced sample rate.
+- **Tools (M4):** WAV header; forced sample rate.
+- **Review fixes (M9–M11):** one output owner (a start overtaken by another source, double tap, Pause / Disarm during a start, a load never stops live mode, noisy and notification Stop disarm, Stop everywhere); live keeps a sounding pulse's shape and sign across a profile / polarity change; generator mode switch never cuts a cycle or overlaps a pulse; on-time ≤ 0 / NaN = not set; slider drags coalesce passes and the newest settings win; played timeline segments are freed with counters unchanged; load errors never leave "loading"; unreadable store files never block the start; overlapping writes; hidden tabs do not rebuild; profile editor validates the pulse fields; live retunes held notes on a profile change.
 - **Player and library (M7):** disarm while playing → Paused with silence; opening a song while one plays; Clear Recent keeps the open song, last-song copy and song settings; fit/edits text; lead-in clamp (0.5–2 s) and exact zero for that long in player, live and generator; the display waits for sound; drag-to-seek (silence while dragging, snap to a voiced note, resume); playlists (wrap, previous after 3 s = start, next keeps playing, Repeat All, Recent fallback, unreadable entry); folder pick / list / remember / lost access; UI: folder → song → ⏭, transport fits 360 dp.
 - **All Voices + tracks (M8):** every held note gets a voice up to 16, beyond that the priority picks; All Voices uses the RP1-minimum limits inside the hard ranges (duty ≤ 5 %); a dense chord on All Voices keeps the gap and BPS invariants (dropped, not delayed); profile JSON `"all"` round trip and clamp; track mute/solo on one channel (both channel and track must be audible); song settings JSON; UI: Tracks only for multi-track files, editor offers All.
 - **Library classics:** catalog matches the asset files; licenses only PD / CC BY / CC BY-SA with URL and typesetter for CC; every coil version inside 65–392 Hz, at most two notes at a time, needs no app shift, drops < 12 % on the KB0032 duet; every original parses. UI: open coil and original, credits list them.
@@ -46,7 +47,7 @@ Rendered stats (pulse counts, drops by reason) for each built-in tune × each bu
 
 ## 3. Device tests (manual; record results in `STATUS.md`)
 1. **Phone → Bluetooth receiver → scope, no coil.**
-   - Single pulse every 1 s, then notes at 60, 200, 400 and 1000 Hz.
+   - Single pulse every 1 s, then notes at 62, 196, 392 and 988 Hz (`tool/device_test_1/`).
    - Check: one clean rising edge per event, no extra crossings between pulses, for each codec the phone offers.
    - Note the latency (tap-to-pulse in live mode) and the receiver's output amplitude.
    - Repeat with the wired adapter if available.

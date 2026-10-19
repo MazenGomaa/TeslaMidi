@@ -1,4 +1,4 @@
-# Architecture (proposal)
+# Architecture
 
 The agent may change this with reasons recorded in `STATUS.md` → Decisions.
 
@@ -17,6 +17,18 @@ The agent may change this with reasons recorded in `STATUS.md` → Decisions.
 ## 2. Synth core (pure Dart, no Flutter imports)
 Modules: voice allocation, per-voice phase accumulators, merger, safety engine, pulse renderer.
 
+Layout of `lib/core/` (2026-10-19):
+- `midi/`: SMF parser, song model, channel/track summaries, GM names, SMF writer.
+- `profile/`: `Profile`, built-ins, JSON, `song_settings.dart` (per-song settings).
+- `synth/`: music settings, voice choice, burst generator, merger, range fit (whole-song shift), note → frequency.
+- `safety/`: safety settings and engine, `lead_in.dart` (exact zero before every start, 0.5–2 s).
+- `render/`: pulse shape and renderer.
+- `song_render.dart`: event pass, render plan, playback timeline, BPS graph (file mode).
+- `live/`: live synth and MIDI byte parser. `generator/`: generator settings, synth, `waveform.dart` (single-voice test waveforms).
+- `tunes/`: built-in tunes and the bundled classics catalog. `tools/`: WAV encoder.
+
+App layer (`lib/app/`): `output/` (platform channels, `ArmController`, `OutputSession` = the one output owner, `RealtimeSource` = shared base of live mode and the generator, output options, volume guard), `player/`, `live/`, `generator/`, `storage/` (profiles, song settings, recents, library folder, serialised writes), `ui/` (pages per tab, `settings/`, `widgets/`, `format.dart`, `theme.dart`).
+
 The **same code** serves:
 - **file mode**: the two-pass render below;
 - **live mode**: real-time rendering in blocks (`lib/core/live/live_synth.dart`, built 2026-10-15): notes as they arrive → the same voice choice (`synth/voice_choice.dart`, shared with the file generator), phase accumulators, same-sample merge, the same `SafetyEngine` and `PulseRenderer`, in 10 ms chunks; the first 0.5 s exact zero. Test: live output equals the file path sample for sample for the same notes (`test/core/live/live_test.dart`).
@@ -33,7 +45,7 @@ Re-render rules:
 WAV export uses the same two passes, written to a file.
 
 ## 4. Audio output
-- **Files:** stream the rendered PCM through a PCM player.
+- **Files:** the rendered PCM goes to our own Kotlin `AudioTrack` stream (`PcmOutput.kt`, ≈ 0.25 s buffer) in ≈ 0.1 s chunks with back-pressure; the plan for each Play is built in an isolate.
 - **Live:** the same Kotlin `AudioTrack` with a ≈ 20 ms buffer and `PERFORMANCE_MODE_LOW_LATENCY` (`start(rate, lowLatency: true)`); the Dart side renders 10 ms chunks on the main isolate (rendering a chunk is cheap) and writes them with back-pressure. A separate isolate was not needed for the tests; if the device test shows dropouts while live, move rendering to an isolate. Bluetooth latency dominates anyway; latency is measured in the live device test and recorded (UNVERIFIED until then).
 - Output mono duplicated to both channels, at the device's native rate (`signal-design.md` §4).
 - Audio focus, noisy intent and device-change handling live in one place on the Android side and drive the arm/stop state (`safety-engine.md` §4).
@@ -50,9 +62,7 @@ Design the event's pulse-width field so it can come from a function of (note, ve
 - **BLE MIDI** (`MidiInput.kt`): a 10 s scan for the BLE MIDI service UUID, then `MidiManager.openBluetoothDevice`; `BLUETOOTH_SCAN` (with `neverForLocation`) and `BLUETOOTH_CONNECT` on Android 12+, location (maxSdk 30) before; asked only when the user taps Scan. UNVERIFIED on a device.
 - **USB MIDI:** via `android.media.midi` (`MidiManager`, device add/remove callbacks); raw bytes go to Dart (`MidiStreamParser`, unit-tested).
 - **No `INTERNET` permission** in the release build, including plugin-merged permissions (`CLAUDE.md` rule 8).
-- **"Open with":** intent filters for `audio/midi`, `audio/x-midi` and the file extensions.
+- **"Open with":** intent filters for the MIDI MIME types (`audio/midi`, `audio/x-midi`, `audio/mid`, `audio/sp-midi`, `application/x-midi`); no file-extension filters (Android matches content URIs by MIME type).
 
-## 7. Packages to evaluate
-`flutter_pcm_sound`, `just_audio` (WAV playback), `audio_service` (background), `flutter_midi_command` (USB + BLE MIDI in), `file_picker`, `shared_preferences` or plain files for profiles.
-
-For each: check maintenance status, Android support, and which permissions it adds to the merged manifest. Pick versions and record the choice and reason in `STATUS.md`. Prefer a small Kotlin platform channel over a heavy or unmaintained plugin.
+## 7. Packages (decided)
+No audio, MIDI, file or settings plugins: everything platform-side is our own small Kotlin code behind method channels (`PcmOutput.kt`, `OutputGuard.kt`, `PlaybackService.kt`, `MidiInput.kt`, `FileOpener.kt`, SharedPreferences in `MainActivity.kt`). Reasons (STATUS.md → Decisions): full control of the stop path and the arm gate, no plugin-merged permissions (rule 8), nothing unmaintained to track. Profiles and song settings are plain JSON files in app storage.

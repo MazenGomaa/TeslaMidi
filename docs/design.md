@@ -9,7 +9,7 @@ Planned with the `frontend-design` skill (`.claude/skills/frontend-design/`), 20
 - **Vernacular to draw from:** bench instruments (the owner's UNI-T scope: yellow channel 1, cyan channel 2 on a dark graticule), front panels with printed legends, guarded toggle switches on high-voltage gear, interrupter knobs, safety orange.
 
 ## 2. First pass (rejected), and why
-The first draft was a dark UI everywhere with one violet accent, monospace numbers, and meta lines joined by middle dots. Reviewed against the skill's list of generic defaults, it matches two of them: near-black ground with one bright accent, and template chrome (mono data labels, "A · B · C" strings). It could belong to any audio app. Revised below:
+The first draft was a dark UI everywhere with one violet accent, monospace numbers, and every meta line joined by middle dots (a short "Transpose +2 · Tempo 90 %" summary line is fine and is used in the Player). Reviewed against the skill's list of generic defaults, it matches two of them: near-black ground with one bright accent, and template chrome (mono data labels, "A · B · C" strings). It could belong to any audio app. Revised below:
 - The display is the **darkest** area, framed like the scope's screen, set in a dark instrument-grey front panel. (The first revision used a light panel; the user chose dark, 2026-10-15, which suits dim rooms with the coil running. The panel stays grey, not near-black, and colour still only reports state.)
 - **Signal colours come from the owner's scope:** channel-1 yellow for what is sent, channel-2 cyan for the play-head and the second voice. What the app shows matches what the scope shows.
 - **Monospace dropped.** Numbers use tabular figures of the UI face, so they do not jump.
@@ -33,10 +33,10 @@ Supporting: graticule lines `#252D33` on Display (deliberately faint, never carr
 
 **Type:** one family, **Barlow** (OFL, bundled in the app, no network). Its DIN-like industrial lettering fits panel legends.
 - Barlow Semi Condensed 500 for legends and labels (13/16 px), Barlow 400/600 for body and values, Barlow 700 for the two words that matter: Arm and Stop.
-- Scale (ratio 1.25): 13 · 16 · 20 · 25 · 31 · 39. The BPS readout is 39 with tabular figures; time and counters 20 with tabular figures.
+- Scale, compact since 2026-10-15 so Player and Live fit one screen: 12 · 14 · 15 · 18 · 22 · 30 (`theme.dart`). The BPS readout and the Generator frequency are 30 with tabular figures; time and counters 13–14 with tabular figures.
 - Sentence case everywhere. No eyebrows above headings.
 
-**Shape:** controls 8 px radius; the display 4 px (a screen, not a card); the Arm cover and Stop are physical-looking and larger (16 px). No drop shadows except under the Arm cover when lifted. 8 px spacing grid; touch targets ≥ 48 px, primary ones 64–72 px for use at arm's length.
+**Shape:** controls 8 px radius; the display 4 px (a screen, not a card); the Arm cover and Stop are physical-looking and larger (16 px). No drop shadows except under the Arm cover when lifted. 8 px spacing grid; touch targets ≥ 40 px (compact density, 2026-10-15), Arm and Stop larger for use at arm's length.
 
 ## 4. Layout
 Left-aligned legends, right-aligned numbers. Every screen has the same skeleton:
@@ -51,7 +51,7 @@ Left-aligned legends, right-aligned numbers. Every screen has the same skeleton:
 │ │▲ Arm        │ │   Stop   │ │  guarded Arm switch · big Stop
 │ └─────────────┘ └──────────┘ │
 ├──────────────────────────────┤
-│ Player  Library  Live  Profiles  More │  navigation
+│ Player Library Live Generator Settings │  navigation
 └──────────────────────────────┘
 ```
 
@@ -75,7 +75,7 @@ Left-aligned legends, right-aligned numbers. Every screen has the same skeleton:
 │ safety rail                  │
 ```
 - The display is the one place with motion: the roll scrolls with playback, and nothing else animates.
-- The current note readout (top left of the display) shows the note name and the frequency actually played after transpose/fold; two voices give two lines, yellow and cyan.
+- The current note readout (top left of the display) shows the note name and the frequency actually played after transpose and the song's fit; two voices give two lines, yellow and cyan.
 - Warnings (volume above the warning level, stopped-by-event reasons, file errors) appear as one panel-coloured banner with a hazard-orange left icon above the profile row. They say what happened and what to do: "Phone volume is above 73 %. Lower it to avoid extra bursts."
 
 **Other screens** (same skeleton):

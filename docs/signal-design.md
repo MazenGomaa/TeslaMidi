@@ -8,7 +8,7 @@ The most important doc. Read `hardware.md` first.
 - **Never sum waveforms.** Summed squares or sines create extra and missing crossings → wrong pitches and uncontrolled extra bursts.
 
 ## 2. Note → burst times
-- Note frequency = `440 × 2^((note − 69 + transpose + bend) / 12)`, then folded or dropped into the note range (`music-and-profiles.md`).
+- Note frequency = `440 × 2^((note − 69 + transpose + bend) / 12)`, played as is: no single note is moved or dropped; the whole song may be shifted into the note range (`music-and-profiles.md`).
 - One **phase accumulator per voice**, advanced in double precision; a burst event is emitted each time the phase wraps. The event time is the exact (fractional-sample) wrap time.
 - Pitch bend changes the accumulator rate without resetting phase.
 - A newly started note fires its first burst at note-on, **unless it takes over a voice whose next burst is still pending** (legato, a melody note replacing a bass note in a short rest, a rest shorter than one period). Then it continues that voice's phase, like pitch bend: the old voice's remaining fraction of a cycle is played at the new frequency, so the interval from the last old burst to the first new one lies between the two periods. Restarting at note-on there gave an interval as short as a few µs (a double pulse, heard as a click; 40–60 % of note changes in real songs, some dropped by the gap check). The onset moves by at most one period of the new note. (2026-10-15)
@@ -30,9 +30,9 @@ Default numbers are in the table; W, lobe ratio and ramp are in the profile edit
 | Part | Symbol | Default | Range |
 |---|---|---|---|
 | Amplitude (output level) | A | 0.8 of full scale | 0.05–1 (normal UI) |
-| Positive width | W | **150 µs** | 100–1000 µs (dev) |
-| Lobe ratio | k = L/A | 0.6 | 0.3–1.0 (dev) |
-| Lobe return ramp | R | 100 µs | 50–300 µs (dev) |
+| Positive width | W | **150 µs** | 100–1000 µs (profile Advanced) |
+| Lobe ratio | k = L/A | 0.6 | 0.3–1.0 (profile Advanced) |
+| Lobe return ramp | R | 100 µs | 50–300 µs (profile Advanced) |
 | Lobe hold | H | computed | ≥ 0 |
 | Settle margin after pulse | S | 50 µs | fixed |
 
@@ -67,7 +67,7 @@ Some receivers invert the signal (device test 1: a test phone + Bluetooth receiv
 
 ## 4. Sample rate
 - Render at the device's **native output rate** (`AudioManager.getProperty(PROPERTY_OUTPUT_SAMPLE_RATE)`), so Android does not resample. Resampling a sharp edge adds ringing, including ringing *before* the edge.
-- Dev option: force 44.1 or 48 kHz, for testing.
+- Settings → Output → Sample rate can force 44.1 or 48 kHz (a warning strip shows while forced).
 - Bluetooth stacks may still resample internally (UNVERIFIED); that's covered by device test 1 (`testing.md`).
 
 ## 5. Test waveforms
@@ -81,7 +81,7 @@ Expected results, to explain in the help screen:
 On a fixed-burst coil, all four sound the same pitch. The pulse train is the default and recommended mode.
 
 ## 6. Bluetooth and Android audio
-- A2DP latency ≈ **150–300 ms** (codec and receiver dependent, UNVERIFIED). Files: compensate nothing, just play. Live mode: show a note that Bluetooth adds delay; a wired path (USB-C audio adapter) is faster.
+- A2DP latency: ≈ 0.5 s measured by ear with one receiver (2026-10-18); codec and receiver dependent. Files: compensate nothing, just play. Live mode: show a note that Bluetooth adds delay; a wired path (USB-C audio adapter) is faster.
 - Lossy codecs (SBC/AAC) low-pass and ring around sharp edges. Ringing that crosses the threshold **between** pulses would fire bursts. Keep W ≥ 100 µs, the amplitude moderate (default 0.8), and the pulse shape above. Test on real codecs (`testing.md`).
 - Output **mono**: the same signal on both channels (some receivers only wire one channel).
 - **Audio focus:** request `AUDIOFOCUS_GAIN`. On **any** focus loss, including transient and "can duck", stop and disarm. Never duck.

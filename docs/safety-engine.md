@@ -26,7 +26,7 @@ Hard ranges are enforced in the core, not only in the UI: values outside them ar
 - The profile editor shows an **informational** note (not an error, not blocking) when `max note frequency × voices > Max BPS`: "dense passages and high notes will be thinned by the limit". Most built-in polyphonic profiles show this note by design.
 - Raising Max BPS above **800** shows a one-time warning on the page (no system dialogs).
 - Help text gives the duty relation: **duty = BPS × on-time**, e.g. 400 BPS × 100 µs = 4 % (calculated). That's why users start with the interrupter's on-time knob low.
-- Duty example for the dev-options help (the source project's coil, not a default): on-time ≈ 180 µs at the 5 % default Max duty allows ≈ 277 BPS (calculated). Setting on-time can therefore lower the effective limit below Max BPS; the UI shows the effective limit.
+- Duty example for the profile Advanced help (the source project's coil, not a default): on-time ≈ 180 µs at the 5 % default Max duty allows ≈ 277 BPS (calculated). Setting on-time can therefore lower the effective limit below Max BPS; the UI shows the effective limit.
 
 ## 4. Arm, stop and output control
 - **Arm switch.** Nothing is output until the user arms. Disarmed:

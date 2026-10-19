@@ -28,7 +28,7 @@ The coil runs **while** the audio is above the threshold, so the app's pulse wid
 Over Bluetooth, lossy codecs smear pulse width, so on-time is not accurate, and widths below ≈ 100 µs may not survive at all. Pass-through should use the **wired** path. The app warns when pass-through is selected with Bluetooth output or an on-time below 100 µs.
 
 ## Signal paths
-- **Bluetooth (A2DP):** phone → BT audio receiver → interrupter audio input. Adds latency (≈ 150–300 ms, UNVERIFIED per device) and codec artefacts.
+- **Bluetooth (A2DP):** phone → BT audio receiver → interrupter audio input. Adds latency (≈ 0.5 s by ear with one receiver, 2026-10-18; depends on the receiver) and codec artefacts.
 - **Wired:** phone → USB-C audio adapter → interrupter audio input. Lower latency, no codec. Whether to document this as an official option is an open item.
 
 ## Why ordinary MIDI player apps are a problem
