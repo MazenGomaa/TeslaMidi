@@ -10,6 +10,11 @@ enum VoicePriority {
 
   /// Top note + bottom note, then newest.
   outer,
+
+  /// More notes than voices: the voices step through the held notes,
+  /// highest first, every [MusicSettings.arpeggioStep] (auto-arpeggio, user
+  /// 2026-10-18; idea from libOPNMIDI).
+  arpeggio,
 }
 
 /// How note velocity affects the output (music-and-profiles.md §1).
@@ -82,6 +87,11 @@ class MusicSettings {
   final Map<int, double> channelLevel;
 
   static const int maxChannelOctave = 3;
+
+  /// Step length of [VoicePriority.arpeggio] in playback seconds: ≈ 33
+  /// steps per second, so a 65 Hz note still gets two cycles per step
+  /// (UNVERIFIED by ear on the coil).
+  static const double arpeggioStep = 0.03;
 
   const MusicSettings({
     this.polyphony = 1,

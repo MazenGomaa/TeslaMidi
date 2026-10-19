@@ -236,6 +236,36 @@ void main() {
       expect(s.sounding.single.frequency, closeTo(880, 1e-9));
     });
 
+    test('arpeggio (M15): one voice steps through a held chord every 30 ms, '
+        'no double pulse', () {
+      final arp = wideProfile.copyWith(
+        music: wideProfile.music.copyWith(priority: VoicePriority.arpeggio),
+      );
+      final s = LiveSynth(arp, rate)
+        ..noteOn(0, 60, 100)
+        ..noteOn(0, 64, 100)
+        ..noteOn(0, 67, 100);
+      final seen = <int>{};
+      final out = <double>[];
+      for (var f = 0; f < rate; f += chunk) {
+        out.addAll(s.renderMono(chunk));
+        if (f > rate ~/ 2) seen.add(s.sounding.single.note);
+      }
+      expect(seen, {60, 64, 67});
+      // Rising edges: intervals between the shortest and longest period.
+      final x = Float32List.fromList(out);
+      final edges = <int>[];
+      for (var i = 1; i < x.length; i++) {
+        if (x[i] > 0.4 && x[i - 1] <= 0.4) edges.add(i);
+      }
+      final shortest = rate / 392.0, longest = rate / 261.6;
+      for (var i = 1; i < edges.length; i++) {
+        final d = edges[i] - edges[i - 1];
+        expect(d, greaterThan(shortest - 2), reason: 'edge $i');
+        expect(d, lessThan(longest + 2), reason: 'edge $i');
+      }
+    });
+
     test('stereo output is the same signal on both channels', () {
       final s = LiveSynth(wideProfile, rate)..noteOn(0, 69, 100);
       run(s, 0.5);

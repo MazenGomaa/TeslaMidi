@@ -302,6 +302,10 @@ class _ProfileEditorState extends State<ProfileEditor> {
                 value: VoicePriority.outer,
                 child: Text('Top and bottom'),
               ),
+              DropdownMenuItem(
+                value: VoicePriority.arpeggio,
+                child: Text('Arpeggio (cycle through them)'),
+              ),
             ],
             onChanged: (v) => setState(() => priority = v ?? priority),
           ),

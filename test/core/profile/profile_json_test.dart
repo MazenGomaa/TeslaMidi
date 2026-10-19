@@ -138,6 +138,18 @@ void main() {
     expect(validateProfile(r.profile), isEmpty);
   });
 
+  test('arpeggio priority round-trips (M15)', () {
+    final p = builtInProfiles.first.copyWith(
+      music: builtInProfiles.first.music.copyWith(
+        priority: VoicePriority.arpeggio,
+      ),
+    );
+    expect(
+      decodeProfile(encodeProfile(p)).profile.music.priority,
+      VoicePriority.arpeggio,
+    );
+  });
+
   test('editor validation: gap shorter than the pulse blocks saving', () {
     final bad = Profile(
       name: 'x',

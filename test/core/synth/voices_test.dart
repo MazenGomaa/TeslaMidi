@@ -168,6 +168,103 @@ void main() {
     });
   });
 
+  group('arpeggio (M15)', () {
+    MidiSong chord(List<int> notes, {int ticks = tpq * 2}) => song((t) {
+      for (final n in notes) {
+        t.noteOn(0, 0, n, 100);
+      }
+      for (final (i, n) in notes.indexed) {
+        t.noteOff(i == 0 ? ticks : 0, 0, n);
+      }
+    });
+    const arp = MusicSettings(
+      minFrequency: 10,
+      maxFrequency: 5000,
+      priority: VoicePriority.arpeggio,
+    );
+
+    test('one voice steps through the chord, highest first, every 30 ms', () {
+      final b = generateBursts(chord([60, 64, 67]), arp); // 1 s of C-E-G
+      const st = MusicSettings.arpeggioStep;
+      // Within each step all bursts belong to one note; steps go G, E, C.
+      final byStep = <int, Set<int>>{};
+      for (final e in b) {
+        (byStep[(e.time / st + 1e-9).floor()] ??= {}).add(e.note);
+      }
+      for (final e in byStep.entries) {
+        expect(e.value, hasLength(1), reason: 'step ${e.key}');
+      }
+      final order = [for (var k = 0; k < 6; k++) byStep[k]!.single];
+      expect(order, [67, 64, 60, 67, 64, 60]);
+    });
+
+    test('no double pulse at a step: every interval lies between the '
+        'shortest and longest period', () {
+      final b = times(generateBursts(chord([60, 64, 67]), arp));
+      final shortest = 1 / noteFrequency(67), longest = 1 / noteFrequency(60);
+      for (var i = 1; i < b.length; i++) {
+        final d = b[i] - b[i - 1];
+        expect(d, greaterThan(shortest * 0.999), reason: 'burst $i');
+        expect(d, lessThan(longest * 1.001), reason: 'burst $i');
+      }
+    });
+
+    test('two voices over three notes rotate; few notes play as held', () {
+      final two = arp.copyWith(polyphony: 2);
+      final b = generateBursts(chord([60, 64, 67]), two);
+      const st = MusicSettings.arpeggioStep;
+      Set<int> at(int k) => {
+        for (final e in b)
+          if ((e.time / st + 1e-9).floor() == k) e.note,
+      };
+      expect(at(0), {67, 64});
+      expect(at(1), {60, 67});
+      expect(at(2), {64, 60});
+      // Two notes, two voices: both all the time, like any priority.
+      final duo = generateBursts(chord([60, 67]), two);
+      final plain = generateBursts(
+        chord([60, 67]),
+        two.copyWith(priority: VoicePriority.highest),
+      );
+      expect(times(duo), times(plain));
+    });
+
+    test('a lead channel keeps voice 1; the other voice cycles', () {
+      final s = parseMidi(
+        smf(
+          format: 1,
+          division: tpq,
+          tracks: [
+            (TrackBuilder()
+                  ..noteOn(0, 1, 72, 100)
+                  ..noteOff(tpq * 2, 1, 72))
+                .build(),
+            (TrackBuilder()
+                  ..noteOn(0, 0, 48, 100)
+                  ..noteOn(0, 0, 52, 100)
+                  ..noteOn(0, 0, 55, 100)
+                  ..noteOff(tpq * 2, 0, 48)
+                  ..noteOff(0, 0, 52)
+                  ..noteOff(0, 0, 55))
+                .build(),
+          ],
+        ),
+      );
+      final b = generateBursts(s, arp.copyWith(polyphony: 2, leadChannel: 1));
+      const st = MusicSettings.arpeggioStep;
+      final others = <int>{};
+      for (var k = 0; k < 6; k++) {
+        final notes = {
+          for (final e in b)
+            if ((e.time / st + 1e-9).floor() == k) e.note,
+        };
+        expect(notes, contains(72), reason: 'step $k');
+        others.addAll(notes.difference({72}));
+      }
+      expect(others, {48, 52, 55});
+    });
+  });
+
   group('1-voice priority', () {
     // Low A3 (220 Hz) held 0–2 s; high A4 (440 Hz) held 0.5–1.0 s.
     MidiSong overlap() => song(

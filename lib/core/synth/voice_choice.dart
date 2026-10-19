@@ -4,6 +4,10 @@ library;
 
 import 'music_settings.dart';
 
+/// The arpeggio step number at playback time [t] (file and live mode use
+/// the same 30 ms grid).
+int arpeggioStepAt(double t) => (t / MusicSettings.arpeggioStep + 1e-9).floor();
+
 /// What the chooser needs to know about a held note.
 abstract interface class HeldNote {
   int get id; // order of arrival, for ties
@@ -13,12 +17,14 @@ abstract interface class HeldNote {
 }
 
 /// Picks up to [n] of [held]. [lead]: that channel's highest note takes
-/// voice 1 while it plays; the rest follow [priority].
+/// voice 1 while it plays; the rest follow [priority]. [step]: the
+/// arpeggio step number (playback time / [MusicSettings.arpeggioStep]).
 List<T> chooseVoices<T extends HeldNote>(
   List<T> held,
   int n,
   VoicePriority priority, {
   int? lead,
+  int step = 0,
 }) {
   if (held.length <= n) return held.toList();
   if (lead != null) {
@@ -28,7 +34,10 @@ List<T> chooseVoices<T extends HeldNote>(
     }
     if (top != null) {
       final rest = held.where((i) => i != top).toList();
-      return [top, if (n > 1) ...chooseVoices(rest, n - 1, priority)];
+      return [
+        top,
+        if (n > 1) ...chooseVoices(rest, n - 1, priority, step: step),
+      ];
     }
   }
   int newestFirst(T a, T b) {
@@ -63,5 +72,14 @@ List<T> chooseVoices<T extends HeldNote>(
       final rest = sorted.sublist(1, sorted.length - 1)..sort(newestFirst);
       picked.addAll(rest.take(n - picked.length));
       return picked;
+    case VoicePriority.arpeggio:
+      // Highest first; each step moves the window of n notes on by n,
+      // wrapping round, so every held note sounds in turn.
+      sorted.sort((a, b) {
+        final c = b.note.compareTo(a.note);
+        return c != 0 ? c : a.id.compareTo(b.id);
+      });
+      final from = (step * n) % sorted.length;
+      return [for (var k = 0; k < n; k++) sorted[(from + k) % sorted.length]];
   }
 }

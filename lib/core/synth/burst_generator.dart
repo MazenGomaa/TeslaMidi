@@ -75,7 +75,8 @@ class _Voice {
   }
 }
 
-enum _Kind { release, start, bend, bendRange }
+/// [step]: an arpeggio step (only with [VoicePriority.arpeggio]).
+enum _Kind { release, start, bend, bendRange, step }
 
 class _Point {
   final double time;
@@ -161,7 +162,20 @@ List<_Point> _points(MidiSong song, MusicSettings settings) {
       }
     }
   }
-  // At equal times: releases first, then starts, then controller changes.
+  if (settings.priority == VoicePriority.arpeggio && instances.isNotEmpty) {
+    // The 30 ms step grid over the notes' span: the voices are chosen again
+    // at every step (same grid as live mode: playback time).
+    var end = 0.0;
+    for (final i in instances) {
+      if (i.release > end) end = i.release;
+    }
+    const st = MusicSettings.arpeggioStep;
+    for (var k = (instances.first.start / st).ceil(); k * st < end; k++) {
+      points.add(_Point(k * st, _Kind.step, order++));
+    }
+  }
+  // At equal times: releases first, then starts, then controller changes,
+  // then arpeggio steps.
   points.sort((a, b) {
     final c = a.time.compareTo(b.time);
     if (c != 0) return c;
@@ -230,6 +244,8 @@ void _run(
           final e = pt.event! as BendRangeEvent;
           bendRange[e.channel] = e.semitones;
           touchedChannels.add(e.channel);
+        case _Kind.step:
+          break; // only re-chooses the voices below
       }
     }
 
@@ -241,6 +257,7 @@ void _run(
       settings.polyphony,
       settings.priority,
       lead: settings.leadChannel,
+      step: arpeggioStepAt(t),
     );
     voices.removeWhere((inst, v) {
       if (chosen.contains(inst)) return false;

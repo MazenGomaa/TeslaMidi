@@ -82,6 +82,9 @@ class LiveSynth {
   final SafetyCounters counters = SafetyCounters();
 
   int _frame = 0;
+
+  /// Last arpeggio step already applied (whole steps of playback time).
+  int _arpeggioDone = -1;
   int _id = 0;
   final List<_Held> _held = [];
   final List<bool> _sustain = List.filled(16, false);
@@ -230,14 +233,15 @@ class LiveSynth {
     bend: _music.pitchBend ? bendSemitones(_bend[h.channel], 2) : 0,
   );
 
-  void _allocate() {
-    final t = _t;
+  void _allocate([double? at]) {
+    final t = at ?? _t;
     final eligible = _held.where((h) => _frequency(h) != null).toList();
     final chosen = chooseVoices(
       eligible,
       _music.polyphony,
       _music.priority,
       lead: _music.leadChannel,
+      step: arpeggioStepAt(t),
     );
     _voices.removeWhere((h, v) {
       if (chosen.contains(h)) return false;
@@ -262,22 +266,41 @@ class LiveSynth {
   Float32List renderMono(int frames) {
     final t1 = (_frame + frames) / sampleRate;
     final bursts = <double>[];
-    for (final e in _voices.entries) {
-      final v = e.value;
-      final share =
-          (_music.velocity == VelocityMode.density
-              ? e.key.velocity / 127
-              : 1.0) *
-          _music.levelOf(e.key.channel);
-      while (v.next < t1) {
-        if (v.density >= 1) {
-          bursts.add(v.next);
-          v.density -= 1;
+    void emit(double until) {
+      for (final e in _voices.entries) {
+        final v = e.value;
+        final share =
+            (_music.velocity == VelocityMode.density
+                ? e.key.velocity / 127
+                : 1.0) *
+            _music.levelOf(e.key.channel);
+        while (v.next < until) {
+          if (v.density >= 1) {
+            bursts.add(v.next);
+            v.density -= 1;
+          }
+          v.density += share;
+          v.count++;
         }
-        v.density += share;
-        v.count++;
       }
     }
+
+    // Arpeggio with more notes than voices: the voices are chosen again on
+    // every 30 ms step inside the chunk (same grid as the file path).
+    // Counted in whole steps, so a boundary on a chunk edge is never
+    // skipped (float equality at the edge).
+    final lastStep = arpeggioStepAt(t1);
+    if (_music.priority == VoicePriority.arpeggio &&
+        _held.length > _music.polyphony) {
+      const st = MusicSettings.arpeggioStep;
+      final from = math.max(_arpeggioDone, arpeggioStepAt(leadIn)) + 1;
+      for (var k = from; k <= lastStep; k++) {
+        emit(k * st);
+        _allocate(k * st);
+      }
+    }
+    _arpeggioDone = lastStep;
+    emit(t1);
     bursts.sort();
     // Same-sample bursts merge into one event (earliest time kept).
     int? lastSample;
