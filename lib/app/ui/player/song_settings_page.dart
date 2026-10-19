@@ -9,11 +9,11 @@ import 'package:flutter/material.dart' hide RepeatMode;
 
 import '../../../core/midi/channel_info.dart';
 import '../../../core/profile/profile.dart';
-import '../../../core/song_settings.dart';
+import '../../../core/profile/song_settings.dart';
 import '../../../core/synth/music_settings.dart';
 import '../../player/player_controller.dart';
+import '../format.dart';
 import '../theme.dart';
-import 'player_page.dart' show fitText, formatTime;
 
 const _fitLabels = {
   FitMode.asWritten: 'As written',

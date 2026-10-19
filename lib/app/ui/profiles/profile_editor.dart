@@ -11,6 +11,7 @@ import '../../../core/profile/profile_json.dart';
 import '../../../core/render/pulse_shape.dart';
 import '../../../core/safety/safety_settings.dart';
 import '../../../core/synth/music_settings.dart';
+import '../format.dart';
 import '../theme.dart';
 
 class ProfileEditor extends StatefulWidget {
@@ -73,10 +74,7 @@ class _ProfileEditorState extends State<ProfileEditor> {
 
   static TextEditingController _num(double v) =>
       TextEditingController(text: _fmt(v));
-  static String _fmt(double v) {
-    final s = v.toStringAsFixed(3);
-    return s.contains('.') ? s.replaceFirst(RegExp(r'\.?0+$'), '') : s;
-  }
+  static String _fmt(double v) => plainNumber(v);
 
   double? _d(TextEditingController c) =>
       double.tryParse(c.text.trim().replaceAll(',', '.'));
@@ -476,14 +474,8 @@ class _ProfileEditorState extends State<ProfileEditor> {
 }
 
 /// "Allowed 5–100 ms", from the hard-range constants.
-String _allowed(double lo, double hi, double scale, String unit) {
-  String f(double v) {
-    final s = v.toStringAsFixed(3);
-    return s.contains('.') ? s.replaceFirst(RegExp(r'\.?0+$'), '') : s;
-  }
-
-  return 'Allowed ${f(lo * scale)}–${f(hi * scale)}$unit';
-}
+String _allowed(double lo, double hi, double scale, String unit) =>
+    'Allowed ${plainNumber(lo * scale)}–${plainNumber(hi * scale)}$unit';
 
 bool _defaultShape(PulseShape s) =>
     s.width == PulseShape.defaultWidth &&

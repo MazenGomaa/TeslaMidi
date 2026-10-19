@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tesla_midi/app/ui/player/player_page.dart';
-import 'package:tesla_midi/core/song_settings.dart';
+import 'package:tesla_midi/app/ui/format.dart';
+import 'package:tesla_midi/core/profile/song_settings.dart';
 
 void main() {
   test('fit text is short', () {

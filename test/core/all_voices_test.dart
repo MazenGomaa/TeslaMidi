@@ -5,8 +5,8 @@ import 'package:tesla_midi/core/midi/smf_parser.dart';
 import 'package:tesla_midi/core/midi/smf_writer.dart';
 import 'package:tesla_midi/core/profile/builtin_profiles.dart';
 import 'package:tesla_midi/core/profile/profile_json.dart';
+import 'package:tesla_midi/core/profile/song_settings.dart';
 import 'package:tesla_midi/core/song_render.dart';
-import 'package:tesla_midi/core/song_settings.dart';
 import 'package:tesla_midi/core/synth/burst_generator.dart';
 import 'package:tesla_midi/core/synth/music_settings.dart';
 

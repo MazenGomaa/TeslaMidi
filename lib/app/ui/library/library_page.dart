@@ -14,7 +14,7 @@ import '../../../core/tunes/classics.dart';
 import '../../player/player_controller.dart';
 import '../../storage/library_folder.dart';
 import '../../storage/recent_files.dart';
-import '../more/credits_page.dart';
+import '../settings/credits_page.dart';
 import '../theme.dart';
 import '../widgets/tab_listenable_builder.dart';
 

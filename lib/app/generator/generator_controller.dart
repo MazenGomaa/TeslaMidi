@@ -15,26 +15,19 @@ import '../../core/generator/generator_synth.dart';
 import '../../core/profile/profile.dart';
 import '../../core/safety/safety_engine.dart';
 import '../../core/safety/safety_settings.dart';
-import '../output/arm_controller.dart';
 import '../output/audio_output.dart';
-import '../output/output_session.dart';
-import '../player/player_controller.dart';
+import '../output/realtime_source.dart';
 
-class GeneratorController extends ChangeNotifier implements OutputClient {
+class GeneratorController extends RealtimeSource<GeneratorSynth> {
   static const String settingsKey = 'generatorSettings';
   static const String presetsKey = 'generatorPresets';
-  static const int chunkFrames = 480;
-  static const Duration pollInterval = Duration(milliseconds: 100);
 
-  final AudioOutput output;
-  final ArmController arm;
-  final PlayerController player;
   final SettingsStore? store;
 
   GeneratorController({
-    required this.output,
-    required this.arm,
-    required this.player,
+    required super.output,
+    required super.arm,
+    required super.player,
     this.store,
   }) {
     player.addListener(_followPlayer);
@@ -47,18 +40,6 @@ class GeneratorController extends ChangeNotifier implements OutputClient {
   /// Whether the continuous tone runs (Shots work either way).
   bool toneOn = true;
 
-  GeneratorSynth? _synth;
-  int _session = 0;
-
-  /// Output token while this holds the output ([OutputSession]).
-  int? _out;
-  bool _starting = false;
-  Timer? _poll;
-  int _polls = 0;
-
-  bool get running => _synth != null;
-  String? message;
-
   /// Notifies about 10 times a second while running, for the meter,
   /// scope, delay and log only; [notifyListeners] is kept for changes of
   /// settings and state, so the page does not rebuild whole every 100 ms.
@@ -69,7 +50,6 @@ class GeneratorController extends ChangeNotifier implements OutputClient {
   SafetyCounters? counters;
   Float32List scope = Float32List(0);
   double scopeWindow = 0.005;
-  ({double buffered, double? total})? delay;
 
   Future<void> load() async {
     final s = await store?.getString(settingsKey);
@@ -105,7 +85,7 @@ class GeneratorController extends ChangeNotifier implements OutputClient {
     next = next.clamped();
     if (next == settings) return;
     settings = next;
-    _synth?.update(next);
+    synth?.update(next);
     if (running && next.blockers.isNotEmpty) {
       unawaited(stop(reason: next.blockers.first));
     }
@@ -115,7 +95,7 @@ class GeneratorController extends ChangeNotifier implements OutputClient {
 
   void setToneOn(bool on) {
     toneOn = on;
-    _synth?.toneOn = on;
+    synth?.toneOn = on;
     notifyListeners();
   }
 
@@ -125,7 +105,7 @@ class GeneratorController extends ChangeNotifier implements OutputClient {
       await start(tone: false);
       if (!running) return;
     }
-    _synth?.fire();
+    synth?.fire();
   }
 
   /// Limits and pulse shape copied from a profile.
@@ -172,139 +152,67 @@ class GeneratorController extends ChangeNotifier implements OutputClient {
 
   // ---- output ----
 
-  Future<void> start({bool tone = true}) async {
-    if (running || _starting) return;
-    if (!arm.armed) {
-      message = 'Arm to use the generator.';
-      notifyListeners();
-      return;
-    }
+  bool _startTone = true;
+
+  Future<void> start({bool tone = true}) {
+    _startTone = tone;
     final blocked = settings.blockers;
-    if (blocked.isNotEmpty) {
-      message = blocked.first;
-      notifyListeners();
-      return;
-    }
-    // Takes the output before any await: the player or the other realtime
-    // source stops at once (only one source outputs at a time).
-    final token = arm.session.claim(this);
-    _out = token;
-    _starting = true;
-    final rate = player.sampleRate ?? await output.nativeSampleRate();
-    final r = await arm.session.start(token, rate, lowLatency: true);
-    // Overtaken while starting (Stop, Disarm, another source).
-    if (_out != token || r == null) return;
-    _starting = false;
-    if (r != StartResult.ok) {
-      _out = null;
-      message = OutputSession.startMessage(r);
-      notifyListeners();
-      return;
-    }
-    toneOn = tone;
-    final synth = GeneratorSynth(
+    return startOutput(
+      notArmedText: 'Arm to use the generator.',
+      blocker: arm.armed && blocked.isNotEmpty ? blocked.first : null,
+    );
+  }
+
+  @override
+  GeneratorSynth createSynth(int rate) {
+    toneOn = _startTone;
+    return GeneratorSynth(
       settings,
       rate,
       polarity: player.polarity,
-      toneOn: tone,
+      toneOn: _startTone,
       leadIn: player.leadIn,
     );
-    _synth = synth;
-    message = null;
-    final session = ++_session;
-    _poll?.cancel();
-    _poll = Timer.periodic(pollInterval, (_) => _update());
-    notifyListeners();
-    unawaited(_feed(session, token, synth));
   }
 
-  Future<void> _feed(int session, int token, GeneratorSynth synth) async {
-    while (session == _session) {
-      if (!arm.armed) {
-        await stop(reason: arm.disarmReason);
-        return;
-      }
-      final ok = await arm.session.write(
-        token,
-        synth.renderStereo(chunkFrames),
-      );
-      if (!ok) {
-        if (session == _session) await stop();
-        return;
-      }
-    }
-  }
+  @override
+  Float32List render(GeneratorSynth synth, int frames) =>
+      synth.renderStereo(frames);
 
-  void _update() {
-    final s = _synth;
-    if (s == null) return;
+  @override
+  void poll(GeneratorSynth s) {
     bps = s.bps;
     counters = s.counters;
     scope = s.scope(scopeWindow);
-    if (_polls++ % 5 == 0) {
-      unawaited(
-        output.delay().then((d) {
-          delay = d;
-        }),
-      );
-    }
     display.value++;
   }
 
+  @override
+  void clearDisplay() => bps = 0;
+
   void setScopeWindow(double seconds) {
     scopeWindow = seconds;
-    final s = _synth;
+    final s = synth;
     if (s != null) scope = s.scope(seconds);
     notifyListeners();
     display.value++;
   }
 
   /// What the tone asks for now (bursts per second).
-  double get askedRate => _synth?.askedRate ?? 0;
+  double get askedRate => synth?.askedRate ?? 0;
 
   /// The engine's limits now (hard ranges and the gap rule applied).
   SafetySettings get effectiveSafety => settings.effectiveSafety;
 
   List<({double time, Verdict verdict})> eventLog() =>
-      _synth?.log.toList() ?? const [];
-
-  /// Stops at once (exact zero: the track is flushed).
-  Future<void> stop({String? reason}) async {
-    final token = _out;
-    if (token == null && _synth == null && _poll == null) return;
-    _drop();
-    if (reason != null) message = reason;
-    notifyListeners();
-    if (token != null) await arm.session.release(token);
-  }
-
-  void _drop() {
-    _session++;
-    _out = null;
-    _starting = false;
-    _poll?.cancel();
-    _poll = null;
-    _synth = null;
-    bps = 0;
-    delay = null;
-  }
-
-  /// Another source started, an Android stop event (the session
-  /// disarms) or Stop everywhere.
-  @override
-  void outputLost(String? reason) {
-    _drop();
-    if (reason != null) message = reason;
-    notifyListeners();
-  }
+      synth?.log.toList() ?? const [];
 
   void _followPlayer() {
-    _synth?.polarity = player.polarity;
+    synth?.polarity = player.polarity;
   }
 
   @override
   void dispose() {
-    _drop();
     player.removeListener(_followPlayer);
     display.dispose();
     super.dispose();

@@ -19,9 +19,9 @@ import 'app/ui/app_shell.dart';
 import 'app/ui/generator/generator_page.dart';
 import 'app/ui/library/library_page.dart';
 import 'app/ui/live/live_page.dart';
-import 'app/ui/more/settings_page.dart';
 import 'app/ui/player/player_page.dart';
 import 'app/ui/profiles/profiles_page.dart';
+import 'app/ui/settings/settings_page.dart';
 import 'app/ui/theme.dart';
 import 'core/render/pulse_shape.dart';
 

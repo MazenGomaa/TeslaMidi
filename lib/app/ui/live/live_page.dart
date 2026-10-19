@@ -118,13 +118,7 @@ class _LivePageState extends State<LivePage> {
                         child: Container(
                           height: 52,
                           padding: const EdgeInsets.symmetric(horizontal: 10),
-                          decoration: BoxDecoration(
-                            color: Tokens.display,
-                            borderRadius: BorderRadius.circular(
-                              Tokens.displayRadius,
-                            ),
-                            border: Border.all(color: Tokens.displayFrame),
-                          ),
+                          decoration: Tokens.displayBox,
                           alignment: Alignment.centerLeft,
                           child: Text(
                             live.sounding.isEmpty

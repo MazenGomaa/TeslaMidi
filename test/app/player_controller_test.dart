@@ -7,8 +7,8 @@ import 'package:tesla_midi/app/output/arm_controller.dart';
 import 'package:tesla_midi/app/output/audio_output.dart';
 import 'package:tesla_midi/app/player/player_controller.dart';
 import 'package:tesla_midi/app/storage/recent_files.dart';
+import 'package:tesla_midi/core/profile/song_settings.dart';
 import 'package:tesla_midi/core/render/pulse_renderer.dart';
-import 'package:tesla_midi/core/song_settings.dart';
 import 'package:tesla_midi/core/synth/burst_generator.dart';
 import 'package:tesla_midi/core/tunes/builtin_tunes.dart';
 

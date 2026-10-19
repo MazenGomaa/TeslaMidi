@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import '../../core/song_settings.dart';
+import '../../core/profile/song_settings.dart';
 import 'serial_writer.dart';
 
 /// Per-song settings in one JSON file, most recent first, capped at

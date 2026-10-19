@@ -3,7 +3,7 @@ import 'package:tesla_midi/core/midi/midi_song.dart';
 import 'package:tesla_midi/core/midi/smf_parser.dart';
 import 'package:tesla_midi/core/midi/smf_writer.dart';
 import 'package:tesla_midi/core/profile/builtin_profiles.dart';
-import 'package:tesla_midi/core/song_settings.dart';
+import 'package:tesla_midi/core/profile/song_settings.dart';
 import 'package:tesla_midi/core/synth/burst_generator.dart';
 import 'package:tesla_midi/core/synth/note_mapper.dart';
 import 'package:tesla_midi/core/synth/range_fit.dart';

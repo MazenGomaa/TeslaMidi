@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tesla_midi/app/storage/song_settings_store.dart';
 import 'package:tesla_midi/core/profile/builtin_profiles.dart';
-import 'package:tesla_midi/core/song_settings.dart';
+import 'package:tesla_midi/core/profile/song_settings.dart';
 
 void main() {
   test('song key: FNV-1a 64, stable, differs per content', () {

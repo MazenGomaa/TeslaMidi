@@ -4,8 +4,8 @@ library;
 
 import 'dart:typed_data';
 
-import 'profile/profile.dart';
-import 'synth/music_settings.dart';
+import '../synth/music_settings.dart';
+import 'profile.dart';
 
 enum RepeatMode { off, song, ab }
 

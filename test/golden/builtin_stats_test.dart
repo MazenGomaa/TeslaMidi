@@ -4,8 +4,8 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tesla_midi/core/midi/smf_parser.dart';
 import 'package:tesla_midi/core/profile/builtin_profiles.dart';
+import 'package:tesla_midi/core/profile/song_settings.dart';
 import 'package:tesla_midi/core/song_render.dart';
-import 'package:tesla_midi/core/song_settings.dart';
 import 'package:tesla_midi/core/synth/range_fit.dart';
 import 'package:tesla_midi/core/tunes/builtin_tunes.dart';
 

@@ -175,11 +175,7 @@ class _ScopeDisplayState extends State<ScopeDisplay>
 
   Widget _body() {
     return Container(
-      decoration: BoxDecoration(
-        color: Tokens.display,
-        borderRadius: BorderRadius.circular(Tokens.displayRadius),
-        border: Border.all(color: Tokens.displayFrame),
-      ),
+      decoration: Tokens.displayBox,
       clipBehavior: Clip.antiAlias,
       // Repaints at 60 fps on its own layer: the rest of the page stays.
       child: RepaintBoundary(

@@ -59,6 +59,14 @@ abstract final class Tokens {
 
   static const radius = 8.0;
   static const displayRadius = 4.0;
+
+  /// The dark display box (scopes, readouts, event log): one definition
+  /// instead of a copy per page.
+  static final BoxDecoration displayBox = BoxDecoration(
+    color: display,
+    borderRadius: BorderRadius.circular(displayRadius),
+    border: Border.all(color: displayFrame),
+  );
   static const bigRadius = 16.0;
 }
 

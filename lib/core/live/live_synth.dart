@@ -14,9 +14,9 @@ import 'dart:typed_data';
 
 import '../profile/profile.dart';
 import '../render/pulse_renderer.dart';
+import '../safety/lead_in.dart';
 import '../safety/safety_engine.dart';
 import '../safety/safety_settings.dart';
-import '../song_render.dart' show clampLeadIn, startSilence;
 import '../synth/music_settings.dart';
 import '../synth/note_mapper.dart';
 import '../synth/voice_choice.dart';

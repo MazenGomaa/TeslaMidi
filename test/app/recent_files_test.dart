@@ -5,7 +5,7 @@ import 'package:tesla_midi/app/output/arm_controller.dart';
 import 'package:tesla_midi/app/player/player_controller.dart';
 import 'package:tesla_midi/app/storage/recent_files.dart';
 import 'package:tesla_midi/app/storage/song_settings_store.dart';
-import 'package:tesla_midi/core/song_settings.dart';
+import 'package:tesla_midi/core/profile/song_settings.dart';
 
 import 'player_controller_test.dart'
     show FakeFiles, FakeOutput, inline, twoSecondSong;

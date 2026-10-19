@@ -24,11 +24,7 @@ class EventLogView extends StatelessWidget {
     return Container(
       key: const Key('eventLog'),
       height: height,
-      decoration: BoxDecoration(
-        color: Tokens.display,
-        borderRadius: BorderRadius.circular(Tokens.displayRadius),
-        border: Border.all(color: Tokens.displayFrame),
-      ),
+      decoration: Tokens.displayBox,
       child: ListView.builder(
         itemCount: shown.length,
         itemBuilder: (context, i) {

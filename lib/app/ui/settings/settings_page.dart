@@ -58,7 +58,7 @@ class SettingsPage extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               SegmentedButton<OutputPolarity>(
-                key: const Key('morePolarity'),
+                key: const Key('outputPolarity'),
                 segments: const [
                   ButtonSegment(
                     value: OutputPolarity.normal,

@@ -11,26 +11,16 @@ import '../../core/live/live_synth.dart';
 import '../../core/live/midi_stream.dart';
 import '../../core/profile/profile.dart';
 import '../../core/safety/safety_engine.dart';
-import '../output/arm_controller.dart';
-import '../output/audio_output.dart';
-import '../output/output_session.dart';
-import '../player/player_controller.dart';
+import '../output/realtime_source.dart';
 import 'midi_source.dart';
 
-class LiveController extends ChangeNotifier implements OutputClient {
-  /// 10 ms at 48 kHz: one platform write per chunk.
-  static const int chunkFrames = 480;
-  static const Duration pollInterval = Duration(milliseconds: 100);
-
-  final AudioOutput output;
-  final ArmController arm;
-  final PlayerController player;
+class LiveController extends RealtimeSource<LiveSynth> {
   final MidiSource? midi;
 
   LiveController({
-    required this.output,
-    required this.arm,
-    required this.player,
+    required super.output,
+    required super.arm,
+    required super.player,
     this.midi,
   }) {
     player.addListener(_followPlayer);
@@ -44,22 +34,6 @@ class LiveController extends ChangeNotifier implements OutputClient {
   StreamSubscription<Uint8List>? _bytes;
   StreamSubscription<void>? _changed;
   final MidiStreamParser _parser = MidiStreamParser();
-
-  LiveSynth? _synth;
-  int _session = 0;
-
-  /// Output token while this holds the output ([OutputSession]).
-  int? _out;
-  bool _starting = false;
-  Timer? _poll;
-
-  bool get running => _synth != null;
-
-  /// Output delay, refreshed while running (app buffer and, when the phone
-  /// reports it, the whole path to the output device).
-  ({double buffered, double? total})? delay;
-  int _polls = 0;
-  String? message;
 
   /// The keyboard's lowest C (MIDI note), shifted by octave buttons.
   int keyboardBase = 48;
@@ -109,108 +83,40 @@ class LiveController extends ChangeNotifier implements OutputClient {
 
   // ---- output ----
 
-  Future<void> start() async {
-    if (running || _starting) return;
-    if (!arm.armed) {
-      message = 'Arm to play live.';
-      notifyListeners();
-      return;
-    }
-    // Takes the output before any await: the player or the other realtime
-    // source stops at once (only one source outputs at a time).
-    final token = arm.session.claim(this);
-    _out = token;
-    _starting = true;
-    final rate = player.sampleRate ?? await output.nativeSampleRate();
-    final r = await arm.session.start(token, rate, lowLatency: true);
-    // Overtaken while starting (Stop, Disarm, another source).
-    if (_out != token || r == null) return;
-    _starting = false;
-    if (r != StartResult.ok) {
-      _out = null;
-      message = OutputSession.startMessage(r);
-      notifyListeners();
-      return;
-    }
-    final synth = LiveSynth(
+  Future<void> start() => startOutput(notArmedText: 'Arm to play live.');
+
+  @override
+  LiveSynth createSynth(int rate) {
+    final s = LiveSynth(
       profile,
       rate,
       polarity: player.polarity,
       leadIn: player.leadIn,
     );
-    if (pedal) synth.sustain(0, true);
-    _synth = synth;
-    message = null;
-    final session = ++_session;
-    _poll?.cancel();
-    _poll = Timer.periodic(pollInterval, (_) => _update());
-    notifyListeners();
-    unawaited(_feed(session, token, synth));
+    if (pedal) s.sustain(0, true);
+    return s;
   }
 
-  Future<void> _feed(int session, int token, LiveSynth synth) async {
-    while (session == _session) {
-      if (!arm.armed) {
-        await stop(reason: arm.disarmReason);
-        return;
-      }
-      final ok = await arm.session.write(
-        token,
-        synth.renderStereo(chunkFrames),
-      );
-      if (!ok) {
-        if (session == _session) await stop();
-        return;
-      }
-    }
-  }
+  @override
+  Float32List render(LiveSynth synth, int frames) => synth.renderStereo(frames);
 
-  void _update() {
-    final s = _synth;
-    if (s == null) return;
+  @override
+  void poll(LiveSynth s) {
     bps = s.bps;
     counters = s.counters;
     sounding = s.sounding;
     heldKeys = s.heldKeys;
-    if (_polls++ % 5 == 0) {
-      unawaited(output.delay().then((d) => delay = d));
-    }
     notifyListeners();
   }
 
-  /// Stops live output at once (exact zero: the track is flushed).
-  Future<void> stop({String? reason}) async {
-    final token = _out;
-    if (token == null && _synth == null && _poll == null) return;
-    _drop();
-    if (reason != null) message = reason;
-    notifyListeners();
-    if (token != null) await arm.session.release(token);
-  }
-
-  void _drop() {
-    _session++;
-    _out = null;
-    _starting = false;
-    _poll?.cancel();
-    _poll = null;
-    _synth = null;
+  @override
+  void clearDisplay() {
     sounding = const [];
     heldKeys = const {};
-    delay = null;
-  }
-
-  /// Another source started, an Android stop event (the session
-  /// disarms) or Stop everywhere.
-  @override
-  void outputLost(String? reason) {
-    _drop();
-    if (reason != null) message = reason;
-    notifyListeners();
   }
 
   void _followPlayer() {
-    final s = _synth;
+    final s = synth;
     if (s == null) return;
     if (!identical(s.profile, profile)) s.setProfile(profile);
     s.polarity = player.polarity;
@@ -219,7 +125,7 @@ class LiveController extends ChangeNotifier implements OutputClient {
   // ---- input ----
 
   void _onBytes(Uint8List b) {
-    final s = _synth;
+    final s = synth;
     for (final m in _parser.add(b)) {
       s?.handle(m);
     }
@@ -233,18 +139,18 @@ class LiveController extends ChangeNotifier implements OutputClient {
   }
 
   void keyDown(int note) {
-    _synth?.noteOn(0, note, 100);
+    synth?.noteOn(0, note, 100);
     _refreshKeys();
   }
 
   void keyUp(int note) {
-    _synth?.noteOff(0, note);
+    synth?.noteOff(0, note);
     _refreshKeys();
   }
 
   void setPedal(bool down) {
     pedal = down;
-    _synth?.sustain(0, down);
+    synth?.sustain(0, down);
     _refreshKeys();
   }
 
@@ -254,7 +160,7 @@ class LiveController extends ChangeNotifier implements OutputClient {
   }
 
   void _refreshKeys() {
-    final s = _synth;
+    final s = synth;
     if (s != null) {
       heldKeys = s.heldKeys;
       sounding = s.sounding;
@@ -264,7 +170,6 @@ class LiveController extends ChangeNotifier implements OutputClient {
 
   @override
   void dispose() {
-    _drop();
     unawaited(_bytes?.cancel());
     unawaited(_changed?.cancel());
     player.removeListener(_followPlayer);
