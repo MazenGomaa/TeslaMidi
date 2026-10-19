@@ -148,11 +148,17 @@ class _PianoKeyboardState extends State<PianoKeyboard> {
   void didUpdateWidget(PianoKeyboard old) {
     super.didUpdateWidget(old);
     if (old.base != widget.base) {
-      // Octave changed: release what the old layout was holding.
-      for (final n in _pointers.values.toSet()) {
-        widget.onUp(n);
-      }
+      // Octave changed: release what the old layout was holding. After
+      // this frame: onUp notifies listeners, which must not happen during
+      // build (review M11).
+      final held = _pointers.values.toSet();
       _pointers.clear();
+      final onUp = widget.onUp;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        for (final n in held) {
+          onUp(n);
+        }
+      });
     }
   }
 

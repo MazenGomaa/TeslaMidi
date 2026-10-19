@@ -51,16 +51,22 @@ class _LivePageState extends State<LivePage> {
                     const SizedBox(width: 10),
                     Flexible(child: ProfileChip(player: player)),
                     const Spacer(),
-                    TextButton.icon(
-                      key: const Key('midiButton'),
-                      onPressed: () => _devices(context),
-                      icon: Icon(
-                        open == null ? Icons.piano_off : Icons.piano,
-                        size: 20,
-                      ),
-                      label: Text(
-                        open == null ? 'MIDI' : open.name,
-                        overflow: TextOverflow.ellipsis,
+                    // Flexible: a long device name is cut, never overflows
+                    // the header at 360 dp (review M13).
+                    Flexible(
+                      flex: 2,
+                      child: TextButton.icon(
+                        key: const Key('midiButton'),
+                        onPressed: () => _devices(context),
+                        icon: Icon(
+                          open == null ? Icons.piano_off : Icons.piano,
+                          size: 20,
+                        ),
+                        label: Text(
+                          open == null ? 'MIDI' : open.name,
+                          overflow: TextOverflow.ellipsis,
+                          maxLines: 1,
+                        ),
                       ),
                     ),
                   ],

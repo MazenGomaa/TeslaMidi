@@ -48,9 +48,9 @@ class PlayerPage extends StatelessWidget {
                     IconButton(
                       key: const Key('open'),
                       tooltip: 'Open a MIDI file',
-                      onPressed: busy || player.state == PlayerState.playing
-                          ? null
-                          : player.openPicked,
+                      // Like the Library: a new song may replace a playing
+                      // one (only blocked while loading).
+                      onPressed: busy ? null : player.openPicked,
                       icon: const Icon(Icons.folder_open),
                     ),
                     IconButton(

@@ -46,3 +46,11 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Release signing and build outputs: never committed, wherever they are
+# uploaded (android/.gitignore covers android/ only).
+*.jks
+*.keystore
+key.properties
+*.apk
+*.aab

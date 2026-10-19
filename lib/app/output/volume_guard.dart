@@ -46,7 +46,13 @@ class VolumeGuard extends ChangeNotifier {
   Future<void> setWarnStep(int step) => setLevel(step / max);
 
   Future<void> check() async {
-    final v = await output.mediaVolume();
+    final ({int current, int max}) v;
+    try {
+      v = await output.mediaVolume();
+    } on Object {
+      return; // no reading this time (platform error); try again later
+    }
+    if (v.max <= 0) return;
     final changed = v.current != current || v.max != max;
     current = v.current;
     max = v.max;

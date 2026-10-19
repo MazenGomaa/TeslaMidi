@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart' hide RepeatMode;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tesla_midi/core/render/pulse_shape.dart';
 import 'package:tesla_midi/app/output/audio_output.dart';
 import 'package:tesla_midi/app/ui/more/help_page.dart';
 import 'package:tesla_midi/app/ui/more/settings_page.dart';
@@ -241,6 +242,45 @@ void main() {
     await tester.tap(find.byKey(const Key('saveProfile')));
     await tester.pumpAndSettle();
     expect(saved?.music.polyphony, MusicSettings.allVoices);
+  });
+
+  testWidgets('profile editor: a pulse width outside its range blocks Save '
+      '(it was clamped silently)', (tester) async {
+    Profile? saved;
+    final p = builtInProfiles.first.copyWith(
+      // A custom shape opens the Advanced section.
+      shape: PulseShape(width: 200e-6),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ProfileEditor(
+          initial: p,
+          onSave: (e) async {
+            saved = e;
+            return null;
+          },
+        ),
+      ),
+    );
+    final w = find.widgetWithText(TextField, 'Pulse width W');
+    await tester.scrollUntilVisible(
+      w,
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.enterText(w, '5000');
+    await tester.pump();
+    expect(find.text('Allowed 100–1000 µs'), findsOneWidget);
+    final save = find.byKey(const Key('saveProfile'));
+    await tester.scrollUntilVisible(
+      save,
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(saved, isNull);
+    expect(find.text('Pulse width must be 100–1000 µs.'), findsOneWidget);
   });
 
   testWidgets('library: a built-in tune opens in the player', (tester) async {

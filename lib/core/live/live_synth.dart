@@ -206,6 +206,13 @@ class LiveSynth {
     _profile = p;
     _renderer = PulseRenderer(p.shape, sampleRate, polarity: _polarity);
     _allocate();
+    // Held notes follow the new transpose / range at once (they kept the
+    // old pitch before).
+    final t = _t;
+    for (final e in _voices.entries) {
+      final f = _frequency(e.key);
+      if (f != null) e.value.retune(t, f);
+    }
   }
 
   set polarity(OutputPolarity p) {

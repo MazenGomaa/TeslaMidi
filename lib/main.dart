@@ -117,14 +117,16 @@ class _TeslaMidiAppState extends State<TeslaMidiApp>
     // Every second: the auto-disarm time can be as short as 10 s.
     _idle = Timer.periodic(const Duration(seconds: 1), (_) => arm.checkIdle());
     unawaited(volume.load().then((_) => volume.start()));
-    unawaited(options.load().then((_) => _applyOptions()));
     options.addListener(_applyOptions);
     unawaited(gen.load());
     unawaited(folder.load());
     // Player, live mode and the generator never output together: each
     // claims the one output (arm.session), which stops the others first.
-    // Last profile, then the last song, then an "open with" file (wins).
+    // Output options first (the first pass needs the right sample rate),
+    // then the last profile, the last song, and an "open with" file (wins).
     unawaited(() async {
+      await options.load();
+      _applyOptions();
       await player.loadSettings();
       await player.restoreLastSong();
       await player.openIncoming();
@@ -133,6 +135,9 @@ class _TeslaMidiAppState extends State<TeslaMidiApp>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    // The volume warning polls only while the app is visible.
+    if (state == AppLifecycleState.resumed) volume.start();
+    if (state == AppLifecycleState.paused) volume.stop();
     // With the screen off the foreground service keeps output running. When
     // the app is closed (engine detached), stop and disarm.
     if (state == AppLifecycleState.detached) {

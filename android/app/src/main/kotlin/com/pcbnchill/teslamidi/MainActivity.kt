@@ -221,7 +221,8 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         PlaybackService.onStop = null
         if (::midi.isInitialized) midi.unregister()
-        if (::output.isInitialized) output.setArmed(false)
+        if (::output.isInitialized) output.release()
+        if (::files.isInitialized) files.release()
         if (::guard.isInitialized) guard.unregister()
         super.onDestroy()
     }

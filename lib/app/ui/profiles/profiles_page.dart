@@ -33,12 +33,17 @@ class ProfilesPage extends StatefulWidget {
 class _ProfilesPageState extends State<ProfilesPage> {
   ProfileStore get store => widget.store;
 
-  void _say(String text) => ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(text)));
+  /// Messages and rebuilds after an await check [mounted] (the page can
+  /// be closed meanwhile; review M12).
+  void _say(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text)));
+  }
 
   Future<void> _changed() async {
-    setState(() {});
+    if (mounted) setState(() {});
     await widget.player.profilesChanged();
   }
 
@@ -49,6 +54,10 @@ class _ProfilesPageState extends State<ProfilesPage> {
       _say(e.message);
     } on ProfileFormatException catch (e) {
       _say(e.message);
+    } on FileReadException catch (e) {
+      _say(e.message);
+    } on FormatException {
+      _say('This is not a profile file.');
     }
   }
 
@@ -149,9 +158,9 @@ class _ProfilesPageState extends State<ProfilesPage> {
                 : Icons.radio_button_off,
             color: e.id == current ? Tokens.legend : Tokens.legendDim,
           ),
-          onTap: () => widget.player
-              .selectProfile(p, id: e.id)
-              .then((_) => setState(() {})),
+          onTap: () => widget.player.selectProfile(p, id: e.id).then((_) {
+            if (mounted) setState(() {});
+          }),
           trailing: PopupMenuButton<String>(
             key: Key('profileMenu_${e.id}'),
             onSelected: (a) => switch (a) {

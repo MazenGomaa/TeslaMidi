@@ -56,6 +56,10 @@ class MidiInput(
         private set
     private var pendingScan = false
 
+    /** Incremented by every open and close: a late open result is closed. */
+    private var openToken = 0
+    private val stopScanLater = Runnable { stopScan() }
+
     private val receiver = object : MidiReceiver() {
         override fun onSend(msg: ByteArray, offset: Int, count: Int, timestamp: Long) {
             val copy = msg.copyOfRange(offset, offset + count)
@@ -105,8 +109,20 @@ class MidiInput(
 
     /** Devices as maps for Dart: id, name, kind (usb / bluetooth / virtual), open. */
     @SuppressLint("MissingPermission")
+    @Suppress("DEPRECATION") // getParcelable(key): the typed one is API 33+
     fun list(): List<Map<String, Any>> {
         val out = mutableListOf<Map<String, Any>>()
+        // A BLE device opened by the OS shows up as a MIDI device too: list
+        // it once.
+        val opened = mutableSetOf<String>()
+        for (info in infos()) {
+            if (info.type == MidiDeviceInfo.TYPE_BLUETOOTH) {
+                val bt = info.properties.getParcelable<BluetoothDevice>(
+                    MidiDeviceInfo.PROPERTY_BLUETOOTH_DEVICE,
+                )
+                bt?.address?.let { opened.add(it) }
+            }
+        }
         for (info in infos()) {
             val kind = when (info.type) {
                 MidiDeviceInfo.TYPE_USB -> "usb"
@@ -117,6 +133,7 @@ class MidiInput(
             out.add(mapOf("id" to id, "name" to nameOf(info), "kind" to kind, "open" to (id == openId)))
         }
         for ((address, dev) in found) {
+            if (address in opened) continue
             val id = "ble:$address"
             val name = try { dev.name } catch (_: SecurityException) { null } ?: address
             out.add(mapOf("id" to id, "name" to name, "kind" to "bluetooth", "open" to (id == openId)))
@@ -128,7 +145,14 @@ class MidiInput(
     fun open(id: String, done: (String?) -> Unit) {
         val m = manager ?: return done("This phone has no MIDI support.")
         close()
+        val token = ++openToken
         val listener = MidiManager.OnDeviceOpenedListener { d ->
+            if (token != openToken) {
+                // Closed or another device opened meanwhile: never keep it.
+                d?.close()
+                done(null)
+                return@OnDeviceOpenedListener
+            }
             if (d == null) {
                 done("Could not open the device.")
                 return@OnDeviceOpenedListener
@@ -159,6 +183,7 @@ class MidiInput(
     }
 
     fun close() {
+        openToken++
         try { port?.disconnect(receiver) } catch (_: Exception) {}
         try { port?.close() } catch (_: Exception) {}
         try { device?.close() } catch (_: Exception) {}
@@ -205,6 +230,12 @@ class MidiInput(
     }
 
     private val scanCallback = object : ScanCallback() {
+        override fun onScanFailed(errorCode: Int) {
+            handler.removeCallbacks(stopScanLater)
+            scanning = false
+            onChange()
+        }
+
         @SuppressLint("MissingPermission")
         override fun onScanResult(callbackType: Int, result: ScanResult) {
             val dev = result.device ?: return
@@ -217,6 +248,9 @@ class MidiInput(
         val bt = activity.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager?
         val scanner = bt?.adapter?.bluetoothLeScanner ?: return "Turn Bluetooth on."
         if (scanning) return null
+        // A new scan lists only what it finds (the open device stays).
+        val keep = openId?.removePrefix("ble:")
+        found.keys.retainAll { it == keep }
         val filter = ScanFilter.Builder().setServiceUuid(BLE_MIDI_SERVICE).build()
         val settings = ScanSettings.Builder()
             .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
@@ -227,12 +261,14 @@ class MidiInput(
         }
         scanning = true
         onChange()
-        handler.postDelayed({ stopScan() }, SCAN_MILLIS)
+        handler.removeCallbacks(stopScanLater)
+        handler.postDelayed(stopScanLater, SCAN_MILLIS)
         return null
     }
 
     @SuppressLint("MissingPermission")
     fun stopScan() {
+        handler.removeCallbacks(stopScanLater)
         if (!scanning) return
         val bt = activity.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager?
         try { bt?.adapter?.bluetoothLeScanner?.stopScan(scanCallback) } catch (_: Exception) {}

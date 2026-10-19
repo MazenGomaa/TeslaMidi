@@ -29,6 +29,11 @@ class FileOpener(private val activity: Activity) {
     }
 
     private val io = Executors.newSingleThreadExecutor()
+
+    /** Ends the IO thread (activity destroyed). */
+    fun release() {
+        io.shutdown()
+    }
     private var pending: ((Map<String, Any?>?) -> Unit)? = null
     private var pendingJson: ((Map<String, Any?>?) -> Unit)? = null
     private var pendingSave: ((Boolean) -> Unit)? = null

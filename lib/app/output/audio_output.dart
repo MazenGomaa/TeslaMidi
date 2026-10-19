@@ -93,13 +93,17 @@ class PlatformAudioOutput implements AudioOutput {
   @override
   Future<({int current, int max})> mediaVolume() async {
     final r = await _method.invokeListMethod<int>('mediaVolume');
-    return (current: r![0], max: r[1]);
+    if (r == null || r.length < 2) return (current: 0, max: 0);
+    return (current: r[0], max: r[1]);
   }
 
   @override
-  late final Stream<OutputEvent> events = _events.receiveBroadcastStream().map(
-    (e) => OutputEvent.values.byName(e as String),
-  );
+  /// Unknown event names (a newer native side) are skipped, not thrown.
+  late final Stream<OutputEvent> events = _events
+      .receiveBroadcastStream()
+      .map((e) => OutputEvent.values.asNameMap()[e])
+      .where((e) => e != null)
+      .cast<OutputEvent>();
 }
 
 class PickedFile {

@@ -781,7 +781,13 @@ class PlayerController extends ChangeNotifier implements OutputClient {
     final f = _lastSongFile;
     if (_song != null || f == null || !f.existsSync()) return;
     final name = await settings?.getString(lastSongNameKey) ?? 'Last song';
-    await load(name, await f.readAsBytes());
+    final Uint8List bytes;
+    try {
+      bytes = await f.readAsBytes();
+    } on FileSystemException {
+      return; // the startup chain goes on ("open with" still runs)
+    }
+    await load(name, bytes);
   }
 
   Future<void> _saveSongSettings() async {
@@ -851,7 +857,8 @@ class PlayerController extends ChangeNotifier implements OutputClient {
     SafetySettings safety,
     double from,
     double leadIn,
-  ) => () => RenderPlan.from(pass, safety, songStart: from, leadIn: leadIn);
+  ) =>
+      () => RenderPlan.from(pass, safety, songStart: from, leadIn: leadIn);
 
   Future<void> _feed(int session) async {
     final timeline = _timeline!;

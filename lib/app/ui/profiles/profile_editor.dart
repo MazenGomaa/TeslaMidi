@@ -1,4 +1,5 @@
-/// Profile editor (docs/design.md §4): Music, Safety and (developer) Pulse.
+/// Profile editor (docs/design.md §4): Music, Safety and Advanced (on-time,
+/// Max duty, pulse shape).
 /// Each safety field shows its hard range; errors sit under their field and
 /// block Save.
 library;
@@ -42,6 +43,29 @@ class _ProfileEditorState extends State<ProfileEditor> {
   late final width = _num(p.shape.width * 1e6);
   late final lobe = _num(p.shape.lobeRatio);
   late final ramp = _num(p.shape.requestedRamp * 1e6);
+
+  List<TextEditingController> get _controllers => [
+    name,
+    note,
+    minHz,
+    maxHz,
+    maxBps,
+    allowance,
+    minGap,
+    maxDuty,
+    onTime,
+    width,
+    lobe,
+    ramp,
+  ];
+
+  @override
+  void dispose() {
+    for (final c in _controllers) {
+      c.dispose();
+    }
+    super.dispose();
+  }
 
   List<ProfileError> errors = const [];
   String? saveError;
@@ -98,20 +122,63 @@ class _ProfileEditorState extends State<ProfileEditor> {
     needNumber(allowance, 'allowance');
     needNumber(minGap, 'minGap');
     needNumber(maxDuty, 'maxDuty');
-    final mn = _d(minHz), mx = _d(maxHz);
+    // The pulse shape is clamped silently by PulseShape: say so here.
+    void inRange(
+      TextEditingController c,
+      String field,
+      String label,
+      double lo,
+      double hi,
+      double scale,
+      String unit,
+    ) {
+      final v = _d(c);
+      if (v == null) {
+        out.add(ProfileError(field, 'Enter a number.'));
+      } else if (v < lo * scale - 1e-9 || v > hi * scale + 1e-9) {
+        out.add(
+          ProfileError(
+            field,
+            '$label must be ${_fmt(lo * scale)}–${_fmt(hi * scale)}$unit.',
+          ),
+        );
+      }
+    }
+
+    inRange(
+      width,
+      'width',
+      'Pulse width',
+      PulseShape.minWidth,
+      PulseShape.maxWidth,
+      1e6,
+      ' µs',
+    );
+    inRange(
+      lobe,
+      'lobe',
+      'Lobe ratio',
+      PulseShape.minLobeRatio,
+      PulseShape.maxLobeRatio,
+      1,
+      '',
+    );
+    inRange(
+      ramp,
+      'ramp',
+      'Ramp',
+      PulseShape.minRamp,
+      PulseShape.maxRamp,
+      1e6,
+      ' µs',
+    );
+    final mn = _d(minHz);
     if (mn != null && mn <= 0) {
       out.add(
         const ProfileError('range', 'The lowest note must be above 0 Hz.'),
       );
     }
-    if (mx != null && mn != null && mx < mn) {
-      out.add(
-        const ProfileError(
-          'range',
-          'The highest note must be above the lowest.',
-        ),
-      );
-    }
+    // "Highest above lowest" comes from validateProfile.
     if (onTime.text.trim().isNotEmpty) {
       final ot = _d(onTime);
       if (ot == null || ot <= 0 || ot > 1000) {
@@ -257,9 +324,12 @@ class _ProfileEditorState extends State<ProfileEditor> {
             'Max BPS',
             key: const Key('maxBps'),
             unit: 'BPS',
-            range:
-                'Allowed ${SafetySettings.minMaxBps.round()}–'
-                '${SafetySettings.maxMaxBps.round()}',
+            range: _allowed(
+              SafetySettings.minMaxBps,
+              SafetySettings.maxMaxBps,
+              1,
+              '',
+            ),
             field: 'maxBps',
           ),
           if (bps > highBpsNotice)
@@ -275,7 +345,12 @@ class _ProfileEditorState extends State<ProfileEditor> {
             allowance,
             'Burst allowance',
             unit: 'ms',
-            range: 'Allowed 5–100 ms',
+            range: _allowed(
+              SafetySettings.minAllowance,
+              SafetySettings.maxAllowance,
+              1e3,
+              ' ms',
+            ),
             field: 'allowance',
           ),
           _field(
@@ -284,7 +359,7 @@ class _ProfileEditorState extends State<ProfileEditor> {
             key: const Key('minGap'),
             unit: 'ms',
             range:
-                'Allowed 0.3–20 ms, and at least '
+                '${_allowed(SafetySettings.minMinGap, SafetySettings.maxMinGap, 1e3, ' ms')}, and at least '
                 '${_fmt((built.shape.length + SafetySettings.settleMargin) * 1e3)} '
                 'ms for this pulse',
             field: 'minGap',
@@ -319,17 +394,49 @@ class _ProfileEditorState extends State<ProfileEditor> {
                 maxDuty,
                 'Max duty',
                 unit: '%',
-                range: 'Allowed 0.5–10 %',
+                range: _allowed(
+                  SafetySettings.minMaxDuty,
+                  SafetySettings.maxMaxDuty,
+                  100,
+                  ' %',
+                ),
                 field: 'maxDuty',
               ),
               _field(
                 width,
                 'Pulse width W',
                 unit: 'µs',
-                range: 'Allowed 100–1000 µs',
+                range: _allowed(
+                  PulseShape.minWidth,
+                  PulseShape.maxWidth,
+                  1e6,
+                  ' µs',
+                ),
+                field: 'width',
               ),
-              _field(lobe, 'Lobe ratio k', range: 'Allowed 0.3–1'),
-              _field(ramp, 'Ramp R', unit: 'µs', range: 'Allowed 50–300 µs'),
+              _field(
+                lobe,
+                'Lobe ratio k',
+                range: _allowed(
+                  PulseShape.minLobeRatio,
+                  PulseShape.maxLobeRatio,
+                  1,
+                  '',
+                ),
+                field: 'lobe',
+              ),
+              _field(
+                ramp,
+                'Ramp R',
+                unit: 'µs',
+                range: _allowed(
+                  PulseShape.minRamp,
+                  PulseShape.maxRamp,
+                  1e6,
+                  ' µs',
+                ),
+                field: 'ramp',
+              ),
             ],
           ),
           if (saveError != null)
@@ -367,6 +474,16 @@ class _ProfileEditorState extends State<ProfileEditor> {
       ),
     );
   }
+}
+
+/// "Allowed 5–100 ms", from the hard-range constants.
+String _allowed(double lo, double hi, double scale, String unit) {
+  String f(double v) {
+    final s = v.toStringAsFixed(3);
+    return s.contains('.') ? s.replaceFirst(RegExp(r'\.?0+$'), '') : s;
+  }
+
+  return 'Allowed ${f(lo * scale)}–${f(hi * scale)}$unit';
 }
 
 bool _defaultShape(PulseShape s) =>

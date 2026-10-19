@@ -108,6 +108,7 @@ class PcmOutput(private val context: Context) {
      */
     fun write(data: FloatArray, done: (Boolean) -> Unit) {
         val gen = generation
+        if (writer.isShutdown) return done(false)
         writer.execute {
             var offset = 0
             var ok = true
@@ -183,6 +184,12 @@ class PcmOutput(private val context: Context) {
         synchronized(lock) {
             return track?.underrunCount ?: 0
         }
+    }
+
+    /** Stops output and ends the writer thread (activity destroyed). */
+    fun release() {
+        setArmed(false)
+        writer.shutdown()
     }
 
     /** Stops output at once: no fade, buffered audio is discarded. */

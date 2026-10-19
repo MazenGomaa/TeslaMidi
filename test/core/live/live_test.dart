@@ -226,6 +226,16 @@ void main() {
       }
     });
 
+    test('a profile change retunes held notes (new transpose at once)', () {
+      final s = LiveSynth(wideProfile, rate)..noteOn(0, 69, 100);
+      run(s, 0.6);
+      expect(s.sounding.single.frequency, closeTo(440, 1e-9));
+      s.setProfile(
+        wideProfile.copyWith(music: wideProfile.music.copyWith(transpose: 12)),
+      );
+      expect(s.sounding.single.frequency, closeTo(880, 1e-9));
+    });
+
     test('stereo output is the same signal on both channels', () {
       final s = LiveSynth(wideProfile, rate)..noteOn(0, 69, 100);
       run(s, 0.5);

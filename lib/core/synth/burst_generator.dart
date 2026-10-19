@@ -140,7 +140,17 @@ Generated generate(MidiSong song, MusicSettings settings) {
   final out = <Burst>[];
   final voiced = <VoiceSegment>[];
   _run(points, settings, mutes, out, voiced);
-  out.sort((a, b) => a.time.compareTo(b.time));
+  // Stable: List.sort is not, and ties must stay in voice-processing order
+  // (which note a merged event reports).
+  final order = List<int>.generate(out.length, (i) => i)
+    ..sort((i, j) {
+      final c = out[i].time.compareTo(out[j].time);
+      return c != 0 ? c : i.compareTo(j);
+    });
+  final sorted = [for (final i in order) out[i]];
+  out
+    ..clear()
+    ..addAll(sorted);
   voiced.sort((a, b) => a.start.compareTo(b.start));
   return Generated(out, voiced);
 }
