@@ -154,10 +154,15 @@ void main() {
     },
   );
 
-  test('default per-song settings mute channel 10', () async {
+  test('default per-song settings mute channel 10 (its parts, M16)', () async {
     final p = make();
     await p.load('song.mid', twoSecondSong());
-    expect(p.songSettings.muted, {9});
+    expect(p.songSettings.usesParts, isTrue);
+    expect(p.parts, isNotEmpty);
+    for (final part in p.parts) {
+      expect(p.songSettings.partMuted(part.key), part.isDrums);
+    }
+    expect(SongSettings.fromJson(p.songSettings.toJson()).usesParts, isTrue);
     expect(p.songSettings.repeat, RepeatMode.off);
     p.dispose();
   });

@@ -131,6 +131,119 @@ List<TrackInfo> trackSummaries(MidiSong song) {
   ];
 }
 
+/// Key of a part (file track + channel) in mute / solo sets.
+int partKey(int track, int channel) => track * 16 + channel;
+
+/// One part of a file: the notes of one track on one channel (M16, user
+/// 2026-10-23: one list for channels and tracks, what you see is what
+/// plays).
+class PartInfo {
+  /// 0-based track index in the file.
+  final int track;
+
+  /// 0-based MIDI channel (channel 10 = 9).
+  final int channel;
+  final int noteCount;
+  final int lowestNote;
+  final int highestNote;
+
+  /// First program change on the channel, if any.
+  final int? program;
+  final String? trackName;
+
+  /// Parts in the same track (1 = the track uses one channel).
+  final int partsInTrack;
+
+  /// Another part of the same track has the same [instrument].
+  final bool instrumentRepeats;
+
+  const PartInfo({
+    required this.track,
+    required this.channel,
+    required this.noteCount,
+    required this.lowestNote,
+    required this.highestNote,
+    this.program,
+    this.trackName,
+    this.partsInTrack = 1,
+    this.instrumentRepeats = false,
+  });
+
+  int get key => partKey(track, channel);
+  bool get isDrums => channel == 9;
+
+  /// The General MIDI instrument ("Drums" on channel 10), if known.
+  String? get instrument {
+    if (isDrums) return 'Drums';
+    final p = program;
+    return p != null && p >= 0 && p < 128 ? gmProgramNames[p] : null;
+  }
+
+  /// Track name, else the instrument, else "Channel n". A track with
+  /// several channels (user 2026-10-23: format-0 files such as
+  /// last_christmas.mid put every channel in one named track) names each
+  /// part by its instrument, with " · ch n" when that alone is not unique.
+  String get label {
+    final t = trackName?.trim();
+    final hasName = t != null && t.isNotEmpty;
+    final ch = 'ch ${channel + 1}';
+    if (partsInTrack <= 1) {
+      if (hasName) return t;
+      return instrument ?? 'Channel ${channel + 1}';
+    }
+    final i = instrument;
+    if (i == null) return hasName ? '$t · $ch' : 'Channel ${channel + 1}';
+    return instrumentRepeats ? '$i · $ch' : i;
+  }
+}
+
+/// One entry per (track, channel) that has notes, by track then channel.
+List<PartInfo> partSummaries(MidiSong song) {
+  final byPart = <int, List<NoteSpan>>{};
+  for (final n in song.notes) {
+    (byPart[partKey(n.track, n.channel)] ??= []).add(n);
+  }
+  final keys = byPart.keys.toList()..sort();
+  final perTrack = <int, List<int>>{};
+  for (final k in keys) {
+    (perTrack[k ~/ 16] ??= []).add(k % 16);
+  }
+  String? instrumentOf(int ch) => ch == 9
+      ? 'Drums'
+      : switch (song.firstProgram[ch]) {
+          final p? when p >= 0 && p < 128 => gmProgramNames[p],
+          _ => null,
+        };
+  return [
+    for (final k in keys)
+      () {
+        final notes = byPart[k]!;
+        var lo = 127, hi = 0;
+        for (final n in notes) {
+          if (n.note < lo) lo = n.note;
+          if (n.note > hi) hi = n.note;
+        }
+        final tr = notes.first.track, ch = notes.first.channel;
+        return PartInfo(
+          track: tr,
+          channel: ch,
+          noteCount: notes.length,
+          lowestNote: lo,
+          highestNote: hi,
+          program: song.firstProgram[ch],
+          trackName: tr < song.trackNames.length ? song.trackNames[tr] : null,
+          partsInTrack: perTrack[tr]!.length,
+          instrumentRepeats:
+              instrumentOf(ch) != null &&
+              perTrack[tr]!
+                      .where((c) => instrumentOf(c) == instrumentOf(ch))
+                      .length >=
+                  2,
+        );
+      }(),
+  ];
+}
+
 const _names = [
   'C',
   'C#',

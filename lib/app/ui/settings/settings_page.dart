@@ -56,12 +56,16 @@ class SettingsPage extends StatelessWidget {
                 'the lowest volume. Most Bluetooth receivers need Inverted.',
                 style: t.bodySmall,
               ),
+              const SizedBox(height: 8),
+              // An outlined button, not a text link: on the phone the plain
+              // "How to choose" read as text (user, 2026-10-21).
               Align(
                 alignment: Alignment.centerLeft,
-                child: TextButton(
+                child: OutlinedButton.icon(
                   key: const Key('polarityHelp'),
                   onPressed: () => _polarityHelp(context),
-                  child: const Text('How to choose'),
+                  icon: const Icon(Icons.help_outline),
+                  label: const Text('How to choose the polarity'),
                 ),
               ),
               const SizedBox(height: 8),

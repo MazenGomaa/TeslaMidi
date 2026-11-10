@@ -57,10 +57,6 @@ abstract final class Tokens {
       ? legendDim
       : channelColors[(ch < 9 ? ch : ch - 1) % channelColors.length];
 
-  /// Colour of a file track (colour by track): the channel palette by
-  /// track index.
-  static Color track(int t) => channelColors[t % channelColors.length];
-
   static const radius = 8.0;
   static const displayRadius = 4.0;
 

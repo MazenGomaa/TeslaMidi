@@ -137,7 +137,7 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('song settings: channel rows apply at once and are kept', (
+  testWidgets('song settings: part cards apply at once and are kept', (
     tester,
   ) async {
     final (_, files) = await pumpApp(tester);
@@ -147,22 +147,27 @@ void main() {
     await settle(tester);
     await tester.tap(find.byKey(const Key('songSettings')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('channel0')), findsOneWidget);
+    // One track, two channels: two parts, no track header.
+    expect(find.byKey(const Key('part0')), findsOneWidget);
     // Pushed pages keep the safety rail (Stop on every screen).
     expect(find.byKey(const Key('stop')), findsOneWidget);
     expect(find.byKey(const Key('arm')), findsOneWidget);
-    expect(find.byKey(const Key('channel1')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('lead1')));
+    expect(find.byKey(const Key('part1')), findsOneWidget);
+    expect(find.byKey(const Key('trackHeader0')), findsNothing);
+    await tester.tap(find.byKey(const Key('partLead1')));
     await settle(tester);
-    expect(selected(tester, 'lead1'), isTrue);
-    await tester.tap(find.byKey(const Key('mute0')));
+    expect(selected(tester, 'partLead1'), isTrue);
+    await tester.tap(find.byKey(const Key('partMute0')));
     await settle(tester);
-    expect(selected(tester, 'mute0'), isTrue);
+    expect(selected(tester, 'partMute0'), isTrue);
     await unmount(tester);
   });
 
-  testWidgets('song settings: Tracks only for multi-track files; mute and '
-      'solo per track', (tester) async {
+  // The Profile box's floating label was cut off under the app bar at the
+  // top of the list (user's phone, 2026-10-21).
+  testWidgets('song settings: the Profile label is not clipped at the top', (
+    tester,
+  ) async {
     final (_, files) = await pumpApp(tester);
     final tune = builtInTunes.firstWhere((t) => t.id == 'melody_bass');
     files.next = PickedFile(tune.fileName, tune.bytes);
@@ -170,11 +175,78 @@ void main() {
     await settle(tester);
     await tester.tap(find.byKey(const Key('songSettings')));
     await tester.pumpAndSettle();
-    expect(find.text('Tracks'), findsNothing); // one track
-    await tester.pageBack();
-    await tester.pumpAndSettle();
+    final list = tester.getRect(find.byKey(const Key('songSettingsList')));
+    final label = tester.getRect(
+      find.descendant(
+        of: find.byKey(const Key('songProfile')),
+        matching: find.text('Profile'),
+      ),
+    );
+    expect(label.top, greaterThanOrEqualTo(list.top));
+    await unmount(tester);
+  });
 
-    // Two parts on one channel, in two tracks.
+  // User 2026-10-21: the drum track looked playable (its Mute off) while
+  // channel 10 was muted. M16: the drum part's own card shows the mute.
+  testWidgets('song settings: the drum part shows its default mute; one '
+      'colour per part', (tester) async {
+    final (_, files) = await pumpApp(tester);
+    final melody = TrackBuilder()
+      ..trackName(0, 'Melody')
+      ..noteOn(0, 0, 72, 100)
+      ..noteOff(960, 0, 72);
+    final drums = TrackBuilder()
+      ..trackName(0, 'Beat')
+      ..noteOn(0, 9, 36, 100)
+      ..noteOff(960, 9, 36);
+    files.next = PickedFile(
+      'with_drums.mid',
+      smf(format: 1, division: 480, tracks: [melody.build(), drums.build()]),
+    );
+    await tester.tap(find.byKey(const Key('open')));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('songSettings')));
+    await tester.pumpAndSettle();
+    final list = find.byKey(const Key('songSettingsList'));
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('partMute25')), // track 1, channel 10
+      200,
+      scrollable: find
+          .descendant(of: list, matching: find.byType(Scrollable))
+          .first,
+    );
+    await tester.pumpAndSettle();
+    Color swatch(String key) =>
+        (tester
+                    .widget<Container>(
+                      find.descendant(
+                        of: find.byKey(Key(key)),
+                        matching: find.byType(Container),
+                      ),
+                    )
+                    .decoration!
+                as BoxDecoration)
+            .color!;
+
+    expect(selected(tester, 'partMute25'), isTrue);
+    expect(selected(tester, 'partMute0'), isFalse);
+    expect(swatch('partSwatch0'), Tokens.traceYellow);
+    expect(swatch('partSwatch25'), Tokens.legendDim);
+    await tester.tap(find.byKey(const Key('partMute25')));
+    await settle(tester);
+    expect(selected(tester, 'partMute25'), isFalse);
+    // Solo the melody: the drum card says why it is silent.
+    await tester.tap(find.byKey(const Key('partSolo0')));
+    await settle(tester);
+    expect(find.byKey(const Key('partSilent25')), findsOneWidget);
+    await unmount(tester);
+  });
+
+  testWidgets('song settings: shared channels, track header, long-press '
+      'sheet per part', (tester) async {
+    final (_, files) = await pumpApp(tester);
+    // Melody and bass on channel 1 in two tracks; the bass track also has a
+    // note on channel 2.
     final melody = TrackBuilder()
       ..trackName(0, 'Melody')
       ..noteOn(0, 0, 72, 100)
@@ -182,7 +254,9 @@ void main() {
     final bass = TrackBuilder()
       ..trackName(0, 'Bass')
       ..noteOn(0, 0, 48, 100)
-      ..noteOff(960, 0, 48);
+      ..noteOn(0, 1, 50, 100)
+      ..noteOff(960, 0, 48)
+      ..noteOff(0, 1, 50);
     files.next = PickedFile(
       'two_tracks.mid',
       smf(format: 1, division: 480, tracks: [melody.build(), bass.build()]),
@@ -192,41 +266,44 @@ void main() {
     await tester.tap(find.byKey(const Key('songSettings')));
     await tester.pumpAndSettle();
     final list = find.byKey(const Key('songSettingsList'));
-    await tester.scrollUntilVisible(
-      find.byKey(const Key('trackMute1')),
-      200,
-      scrollable: find
-          .descendant(of: list, matching: find.byType(Scrollable))
-          .first,
+    final scrollable = find
+        .descendant(of: list, matching: find.byType(Scrollable))
+        .first;
+    Future<void> show(String key) async {
+      await tester.scrollUntilVisible(
+        find.byKey(Key(key)),
+        200,
+        scrollable: scrollable,
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await show('partShared0');
+    expect(
+      tester.widget<Text>(find.byKey(const Key('partShared0'))).data,
+      'ch 1 shared with Bass · ch 1: Lead, Octave and Level apply to both.',
     );
-    expect(find.text('Melody'), findsWidgets);
-    expect(find.byKey(const Key('track0')), findsOneWidget);
-    await tester.ensureVisible(find.byKey(const Key('trackMute1')));
-    await tester.pumpAndSettle();
+    // The bass track uses two channels and has no programs: its parts are
+    // "track name · ch n", not two cards both called "Bass".
+    await show('part17');
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('part17')),
+        matching: find.text('Bass · ch 2'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('trackHeader0')), findsNothing); // 1 channel
+    await show('trackMute1');
     await tester.tap(find.byKey(const Key('trackMute1')));
     await settle(tester);
+    await show('partMute17');
+    expect(selected(tester, 'partMute16'), isTrue);
+    expect(selected(tester, 'partMute17'), isTrue);
     expect(selected(tester, 'trackMute1'), isTrue);
-    await tester.tap(find.byKey(const Key('trackSolo0')));
-    await settle(tester);
-    expect(selected(tester, 'trackSolo0'), isTrue);
-    // Colour by track (user 2026-10-19).
-    await tester.scrollUntilVisible(
-      find.byKey(const Key('colorBy')),
-      -200,
-      scrollable: find
-          .descendant(of: list, matching: find.byType(Scrollable))
-          .first,
-    );
-    await tester.tap(find.text('Track').last);
-    await settle(tester);
-    expect(
-      tester
-          .widget<SegmentedButton<bool>>(find.byKey(const Key('colorBy')))
-          .selected,
-      {true},
-    );
+    expect(selected(tester, 'partMute0'), isFalse);
     // Back to the player: long-press the melody note (top row) for its
-    // track; Mute there mutes the track.
+    // part; Mute there mutes the part.
     await tester.pageBack();
     await tester.pumpAndSettle();
     final scope = find.byKey(const Key('scopeDrag'));
@@ -237,11 +314,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       tester.widget<Text>(find.byKey(const Key('noteSheetTitle'))).data,
-      'Track 1 · Melody · ch 1',
+      'Melody · Track 1 · ch 1',
     );
-    await tester.tap(find.byKey(const Key('noteMuteTrack')));
+    await tester.tap(find.byKey(const Key('noteMutePart')));
     await settle(tester);
-    expect(selected(tester, 'noteMuteTrack'), isTrue);
+    expect(selected(tester, 'noteMutePart'), isTrue);
     await unmount(tester);
   });
 

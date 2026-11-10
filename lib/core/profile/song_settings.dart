@@ -4,6 +4,7 @@ library;
 
 import 'dart:typed_data';
 
+import '../midi/channel_info.dart';
 import '../synth/music_settings.dart';
 import 'profile.dart';
 
@@ -52,18 +53,21 @@ class SongSettings {
 
   /// 0.5–2.0.
   final double tempo;
+
+  /// Channel and track Mute / Solo from before M16 (2026-10-18 tracks).
+  /// Only read from saved files and converted to parts by [resolveParts];
+  /// empty once converted.
   final Set<int> muted;
   final Set<int> solo;
-
-  /// Per-track Mute / Solo (file track index; user 2026-10-18). A note
-  /// plays only if its channel and its track are both audible.
   final Set<int> mutedTracks;
   final Set<int> soloTracks;
-  final RepeatMode repeat;
 
-  /// Note display colours: by track instead of by channel (user
-  /// 2026-10-19: which track is a note from?).
-  final bool colorByTrack;
+  /// Mute / Solo per part (`partKey(track, channel)`; M16, user 2026-10-23:
+  /// one list, what you see is what plays). Null: not converted yet (a new
+  /// song or one saved before M16); [resolveParts] fills it.
+  final Set<int>? mutedParts;
+  final Set<int> soloParts;
+  final RepeatMode repeat;
 
   /// A–B loop points in song seconds (at tempo 100 %).
   final double? loopA;
@@ -83,8 +87,9 @@ class SongSettings {
     this.solo = const {},
     this.mutedTracks = const {},
     this.soloTracks = const {},
+    this.mutedParts,
+    this.soloParts = const {},
     this.repeat = RepeatMode.off,
-    this.colorByTrack = false,
     this.loopA,
     this.loopB,
   });
@@ -103,8 +108,9 @@ class SongSettings {
     Set<int>? solo,
     Set<int>? mutedTracks,
     Set<int>? soloTracks,
+    Object? mutedParts = _keep,
+    Set<int>? soloParts,
     RepeatMode? repeat,
-    bool? colorByTrack,
     Object? loopA = _keep,
     Object? loopB = _keep,
   }) => SongSettings(
@@ -121,20 +127,88 @@ class SongSettings {
     solo: solo ?? this.solo,
     mutedTracks: mutedTracks ?? this.mutedTracks,
     soloTracks: soloTracks ?? this.soloTracks,
+    mutedParts: identical(mutedParts, _keep)
+        ? this.mutedParts
+        : mutedParts as Set<int>?,
+    soloParts: soloParts ?? this.soloParts,
     repeat: repeat ?? this.repeat,
-    colorByTrack: colorByTrack ?? this.colorByTrack,
     loopA: identical(loopA, _keep) ? this.loopA : loopA as double?,
     loopB: identical(loopB, _keep) ? this.loopB : loopB as double?,
   );
+
+  /// Mute / Solo are per part (converted).
+  bool get usesParts => mutedParts != null;
+
+  /// The rule before M16: channel and track must both play (solo wins over
+  /// mute in each).
+  bool _legacyPlays(int channel, int track) =>
+      (solo.isEmpty ? !muted.contains(channel) : solo.contains(channel)) &&
+      (soloTracks.isEmpty
+          ? !mutedTracks.contains(track)
+          : soloTracks.contains(track));
+
+  /// Whether the part ([track], [channel]) plays: solo wins over mute.
+  bool partPlays(int track, int channel) {
+    final m = mutedParts;
+    if (m == null) return _legacyPlays(channel, track);
+    final k = partKey(track, channel);
+    return soloParts.isEmpty ? !m.contains(k) : soloParts.contains(k);
+  }
+
+  bool partMuted(int key) => mutedParts?.contains(key) ?? false;
+  bool partSolo(int key) => soloParts.contains(key);
+
+  /// Mute ([on]) or unmute the parts [keys].
+  SongSettings withPartsMuted(Iterable<int> keys, bool on) {
+    final m = {...?mutedParts};
+    on ? m.addAll(keys) : m.removeAll(keys);
+    return copyWith(mutedParts: m);
+  }
+
+  /// Solo ([on]) or un-solo the parts [keys].
+  SongSettings withPartsSolo(Iterable<int> keys, bool on) {
+    final s = {...soloParts};
+    on ? s.addAll(keys) : s.removeAll(keys);
+    return copyWith(soloParts: s, mutedParts: mutedParts ?? <int>{});
+  }
+
+  /// The same settings with Mute / Solo per part, for the song's [parts]:
+  /// exactly the parts that played before still play (M16). A new song gets
+  /// its drum parts muted (the old default: channel 10 muted).
+  SongSettings resolveParts(List<PartInfo> parts) {
+    if (usesParts) return this;
+    final playing = {
+      for (final p in parts)
+        if (_legacyPlays(p.channel, p.track)) p.key,
+    };
+    final anySolo = solo.isNotEmpty || soloTracks.isNotEmpty;
+    return copyWith(
+      muted: const {},
+      solo: const {},
+      mutedTracks: const {},
+      soloTracks: const {},
+      soloParts: anySolo && playing.isNotEmpty ? playing : const {},
+      mutedParts: anySolo && playing.isNotEmpty
+          ? <int>{}
+          : {
+              for (final p in parts)
+                if (!playing.contains(p.key)) p.key,
+            },
+    );
+  }
 
   /// The profile's music settings with this song's settings applied.
   MusicSettings applyTo(Profile profile) => profile.music.copyWith(
     transpose: transpose,
     tempo: tempo,
-    mutedChannels: muted,
-    soloChannels: solo,
-    mutedTracks: mutedTracks,
-    soloTracks: soloTracks,
+    // Converted: parts decide alone (the profile's channel-10 mute is for
+    // live mode).
+    mutedChannels: usesParts ? const {} : muted,
+    soloChannels: usesParts ? const {} : solo,
+    mutedTracks: usesParts ? const {} : mutedTracks,
+    soloTracks: usesParts ? const {} : soloTracks,
+    mutedParts: mutedParts ?? const {},
+    soloParts: soloParts,
     pitchBend: pitchBend,
     velocity: velocity,
     leadChannel: lead,
@@ -154,12 +228,15 @@ class SongSettings {
     if (level.isNotEmpty)
       'level': {for (final e in level.entries) '${e.key}': e.value},
     'tempo': tempo,
-    'muted': muted.toList()..sort(),
-    'solo': solo.toList()..sort(),
-    if (mutedTracks.isNotEmpty) 'mutedTracks': mutedTracks.toList()..sort(),
-    if (soloTracks.isNotEmpty) 'soloTracks': soloTracks.toList()..sort(),
+    if (mutedParts case final m?)
+      'parts': {'muted': m.toList()..sort(), 'solo': soloParts.toList()..sort()}
+    else ...{
+      'muted': muted.toList()..sort(),
+      'solo': solo.toList()..sort(),
+      if (mutedTracks.isNotEmpty) 'mutedTracks': mutedTracks.toList()..sort(),
+      if (soloTracks.isNotEmpty) 'soloTracks': soloTracks.toList()..sort(),
+    },
     'repeat': repeat.name,
-    if (colorByTrack) 'colorBy': 'track',
     if (loopA != null) 'loopA': loopA,
     if (loopB != null) 'loopB': loopB,
   };
@@ -184,6 +261,11 @@ class SongSettings {
       return out;
     }
 
+    // partKey(track < 65536, channel < 16).
+    Set<int> partKeys(Object? v) => v is List
+        ? v.whereType<int>().where((k) => k >= 0 && k < 65536 * 16).toSet()
+        : const {};
+    final parts = j['parts'];
     final leadValue = j['lead'];
     double? pos(Object? v) =>
         v is num && v.isFinite && v >= 0 ? v.toDouble() : null;
@@ -226,11 +308,14 @@ class SongSettings {
       solo: channels(j['solo']),
       mutedTracks: tracks(j['mutedTracks']),
       soloTracks: tracks(j['soloTracks']),
+      // "colorBy" (Channel / Track colours, 2026-10-19) is ignored: one
+      // colour per part since M16.
+      mutedParts: parts is Map ? partKeys(parts['muted']) : null,
+      soloParts: parts is Map ? partKeys(parts['solo']) : const {},
       repeat: RepeatMode.values.firstWhere(
         (r) => r.name == j['repeat'],
         orElse: () => RepeatMode.off,
       ),
-      colorByTrack: j['colorBy'] == 'track',
       loopA: pos(j['loopA']),
       loopB: pos(j['loopB']),
     );

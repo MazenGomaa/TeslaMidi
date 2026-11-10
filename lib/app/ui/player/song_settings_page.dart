@@ -1,6 +1,7 @@
 /// Song settings: everything that belongs to this song in one place (user
 /// 2026-10-15: settings were scattered). Profile, fit, transpose, tempo, the
-/// channel list (like MIDI Clef), sound options and the A–B loop. All apply
+/// parts list (M16: one card per track × channel), sound options and the
+/// A–B loop. All apply
 /// at once, also while playing, and are remembered for this file. Output
 /// setup (polarity, volume warning) is under Settings.
 library;
@@ -14,6 +15,7 @@ import '../../../core/synth/music_settings.dart';
 import '../../player/player_controller.dart';
 import '../format.dart';
 import '../theme.dart';
+import 'note_colors.dart';
 
 const _fitLabels = {
   FitMode.asWritten: 'As written',
@@ -45,6 +47,8 @@ class SongSettingsPage extends StatelessWidget {
         final s = player.songSettings;
         void set(SongSettings n) => player.setSongSettings(n);
         final t = Theme.of(context).textTheme;
+        final parts = player.parts;
+        final colors = NoteColors(parts);
         Widget section(String title) => Padding(
           padding: const EdgeInsets.only(top: 14, bottom: 4),
           child: Text(title, style: t.titleMedium),
@@ -58,7 +62,9 @@ class SongSettingsPage extends StatelessWidget {
           ),
           body: ListView(
             key: const Key('songSettingsList'),
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 24),
+            // Top padding: room for the Profile box's floating label, which
+            // was cut off under the app bar with 0 (user, 2026-10-21).
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
             children: [
               DropdownButtonFormField<Profile>(
                 key: const Key('songProfile'),
@@ -128,50 +134,36 @@ class SongSettingsPage extends StatelessWidget {
                   ),
                 ],
               ),
-              section('Channels'),
+              section('Parts'),
               Text(
-                'Lead: that channel\'s top note always gets voice 1. Level '
-                'sends fewer of a channel\'s pulses (thinner, not quieter).',
+                'Each part is one track of the file on one channel. Mute and '
+                'Solo act on the part. Lead (that channel\'s top note always '
+                'gets voice 1), Octave and Level (fewer pulses: thinner, not '
+                'quieter) belong to the channel. Long-press a note on the '
+                'player\'s display to find its part.',
                 style: t.bodySmall,
               ),
               const SizedBox(height: 6),
-              if (player.channels.isEmpty)
-                Text('No channels with notes.', style: t.bodySmall),
-              for (final c in player.channels) ...[
-                _ChannelCard(info: c, settings: s, onChanged: set),
-                const SizedBox(height: 6),
-              ],
-              if (player.tracks.length >= 2) ...[
-                section('Tracks'),
-                Text(
-                  'Mute or solo one part of the file. A note plays only if '
-                  'its channel and its track both play. Long-press a note on '
-                  'the player\'s display to see its track.',
-                  style: t.bodySmall,
-                ),
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    const Expanded(child: Text('Colour notes by')),
-                    SegmentedButton<bool>(
-                      key: const Key('colorBy'),
-                      showSelectedIcon: false,
-                      style: const ButtonStyle(
-                        visualDensity: VisualDensity.compact,
-                      ),
-                      segments: const [
-                        ButtonSegment(value: false, label: Text('Channel')),
-                        ButtonSegment(value: true, label: Text('Track')),
-                      ],
-                      selected: {s.colorByTrack},
-                      onSelectionChanged: (v) =>
-                          set(s.copyWith(colorByTrack: v.single)),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                for (final tr in player.tracks) ...[
-                  _TrackCard(info: tr, settings: s, onChanged: set),
+              if (parts.isEmpty)
+                Text('No parts with notes.', style: t.bodySmall),
+              for (final g in _byTrack(parts)) ...[
+                // One-track files (format 0) look like a channel list: no
+                // "mute the whole file" header.
+                // (Parts are sorted by track: several tracks iff the first
+                // and last differ.)
+                if (g.length >= 2 && parts.first.track != parts.last.track)
+                  _TrackHeader(parts: g, settings: s, onChanged: set),
+                for (final p in g) ...[
+                  _PartCard(
+                    info: p,
+                    settings: s,
+                    color: colors.note(p.channel, p.track),
+                    shared: [
+                      for (final o in parts)
+                        if (o.channel == p.channel && o.key != p.key) o,
+                    ],
+                    onChanged: set,
+                  ),
                   const SizedBox(height: 6),
                 ],
               ],
@@ -257,44 +249,67 @@ class SongSettingsPage extends StatelessWidget {
   }
 }
 
-class _ChannelCard extends StatelessWidget {
-  final ChannelInfo info;
+/// Parts grouped by track, in order ([partSummaries] sorts by track).
+List<List<PartInfo>> _byTrack(List<PartInfo> parts) {
+  final out = <List<PartInfo>>[];
+  for (final p in parts) {
+    if (out.isEmpty || out.last.first.track != p.track) out.add([]);
+    out.last.add(p);
+  }
+  return out;
+}
+
+/// A Mute / Solo / Lead toggle: filled when on.
+Widget _toggle(String label, bool on, Key key, VoidCallback tap) => SizedBox(
+  height: 32,
+  child: OutlinedButton(
+    key: key,
+    style: OutlinedButton.styleFrom(
+      minimumSize: const Size(44, 32),
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      backgroundColor: on ? Tokens.legend : null,
+      foregroundColor: on ? Tokens.panel : Tokens.legend,
+    ),
+    onPressed: tap,
+    child: Text(label),
+  ),
+);
+
+/// One part (M16): Mute / Solo for the part; Lead, Octave and Level for its
+/// channel, shared with the [shared] parts on the same channel.
+class _PartCard extends StatelessWidget {
+  final PartInfo info;
   final SongSettings settings;
+  final Color color;
+  final List<PartInfo> shared;
   final ValueChanged<SongSettings> onChanged;
 
-  const _ChannelCard({
+  const _PartCard({
     required this.info,
     required this.settings,
+    required this.color,
+    required this.shared,
     required this.onChanged,
   });
 
   @override
   Widget build(BuildContext context) {
+    final k = info.key;
     final ch = info.channel;
     final s = settings;
-    final muted = s.muted.contains(ch);
-    final solo = s.solo.contains(ch);
+    final muted = s.partMuted(k);
+    final solo = s.partSolo(k);
     final lead = s.lead == ch;
     final octave = s.octave[ch] ?? 0;
     final level = s.level[ch] ?? 100;
-    Set<int> toggled(Set<int> set, bool on) =>
-        on ? {...set, ch} : ({...set}..remove(ch));
-    Widget toggle(String label, bool on, Key key, VoidCallback tap) => SizedBox(
-      height: 32,
-      child: OutlinedButton(
-        key: key,
-        style: OutlinedButton.styleFrom(
-          minimumSize: const Size(44, 32),
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          backgroundColor: on ? Tokens.legend : null,
-          foregroundColor: on ? Tokens.panel : Tokens.legend,
-        ),
-        onPressed: tap,
-        child: Text(label),
-      ),
-    );
+    // Not muted itself, but another part is in Solo.
+    final silent = !muted && !s.partPlays(info.track, ch);
+    final small = Theme.of(context).textTheme.bodySmall;
+    final instrument = info.instrument;
+    final several = info.partsInTrack > 1;
+    final trackName = info.trackName?.trim() ?? '';
     return Card(
-      key: Key('channel$ch'),
+      key: Key('part$k'),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(10, 8, 6, 2),
         child: Column(
@@ -302,56 +317,76 @@ class _ChannelCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                Container(
-                  width: 10,
-                  height: 10,
-                  decoration: BoxDecoration(
-                    color: Tokens.channel(ch),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
+                Swatch(key: Key('partSwatch$k'), color: color),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
-                    '${info.number}. ${info.label}',
-                    style: const TextStyle(fontWeight: FontWeight.w600),
+                    info.label,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      color: muted || silent ? Tokens.legendDim : null,
+                    ),
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
                 Text(
                   '${info.noteCount} notes, '
                   '${noteName(info.lowestNote)}–${noteName(info.highestNote)}',
-                  style: Theme.of(context).textTheme.bodySmall,
+                  style: small,
                 ),
               ],
             ),
+            // Several channels in one track: the title is the instrument, so
+            // the track name goes here.
+            Text(
+              'Track ${info.track + 1}'
+              '${several && trackName.isNotEmpty ? ' · $trackName' : ''}'
+              ' · ch ${ch + 1}'
+              '${!several && instrument != null && instrument != info.label ? ' · $instrument' : ''}',
+              style: small,
+              overflow: TextOverflow.ellipsis,
+            ),
+            if (silent)
+              Text(
+                'Silent: another part is in Solo.',
+                key: Key('partSilent$k'),
+                style: small,
+              ),
+            if (shared.isNotEmpty)
+              Text(
+                'ch ${ch + 1} shared with '
+                '${shared.map((o) => o.label).join(', ')}: Lead, Octave and '
+                'Level apply to ${shared.length == 1 ? 'both' : 'all'}.',
+                key: Key('partShared$k'),
+                style: small,
+              ),
             const SizedBox(height: 4),
             Row(
               children: [
-                toggle(
+                _toggle(
                   'Mute',
                   muted,
-                  Key('mute$ch'),
-                  () => onChanged(s.copyWith(muted: toggled(s.muted, !muted))),
+                  Key('partMute$k'),
+                  () => onChanged(s.withPartsMuted([k], !muted)),
                 ),
                 const SizedBox(width: 4),
-                toggle(
+                _toggle(
                   'Solo',
                   solo,
-                  Key('solo$ch'),
-                  () => onChanged(s.copyWith(solo: toggled(s.solo, !solo))),
+                  Key('partSolo$k'),
+                  () => onChanged(s.withPartsSolo([k], !solo)),
                 ),
                 const SizedBox(width: 4),
-                toggle(
+                _toggle(
                   'Lead',
                   lead,
-                  Key('lead$ch'),
+                  Key('partLead$k'),
                   () => onChanged(s.copyWith(lead: lead ? null : ch)),
                 ),
                 const Spacer(),
                 const Text('Oct'),
                 IconButton(
-                  key: Key('octDown$ch'),
+                  key: Key('partOctDown$k'),
                   tooltip: 'Octave down',
                   visualDensity: VisualDensity.compact,
                   onPressed: octave > -MusicSettings.maxChannelOctave
@@ -368,13 +403,13 @@ class _ChannelCard extends StatelessWidget {
                   width: 22,
                   child: Text(
                     octave > 0 ? '+$octave' : '$octave',
-                    key: Key('octave$ch'),
+                    key: Key('partOctave$k'),
                     textAlign: TextAlign.center,
                     style: const TextStyle(fontFeatures: tabular),
                   ),
                 ),
                 IconButton(
-                  key: Key('octUp$ch'),
+                  key: Key('partOctUp$k'),
                   tooltip: 'Octave up',
                   visualDensity: VisualDensity.compact,
                   onPressed: octave < MusicSettings.maxChannelOctave
@@ -394,7 +429,7 @@ class _ChannelCard extends StatelessWidget {
                 const SizedBox(width: 40, child: Text('Level')),
                 Expanded(
                   child: Slider(
-                    key: Key('level$ch'),
+                    key: Key('partLevel$k'),
                     value: level.toDouble(),
                     max: 100,
                     divisions: 10,
@@ -423,94 +458,55 @@ class _ChannelCard extends StatelessWidget {
   }
 }
 
-class _TrackCard extends StatelessWidget {
-  final TrackInfo info;
+/// Above the parts of a track that uses several channels: Mute / Solo for
+/// all of them at once.
+class _TrackHeader extends StatelessWidget {
+  final List<PartInfo> parts;
   final SongSettings settings;
   final ValueChanged<SongSettings> onChanged;
 
-  const _TrackCard({
-    required this.info,
+  const _TrackHeader({
+    required this.parts,
     required this.settings,
     required this.onChanged,
   });
 
   @override
   Widget build(BuildContext context) {
-    final tr = info.track;
     final s = settings;
-    final muted = s.mutedTracks.contains(tr);
-    final solo = s.soloTracks.contains(tr);
-    Set<int> toggled(Set<int> set, bool on) =>
-        on ? {...set, tr} : ({...set}..remove(tr));
-    Widget toggle(String label, bool on, Key key, VoidCallback tap) => SizedBox(
-      height: 32,
-      child: OutlinedButton(
-        key: key,
-        style: OutlinedButton.styleFrom(
-          minimumSize: const Size(44, 32),
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          backgroundColor: on ? Tokens.legend : null,
-          foregroundColor: on ? Tokens.panel : Tokens.legend,
-        ),
-        onPressed: tap,
-        child: Text(label),
-      ),
-    );
-    final small = Theme.of(context).textTheme.bodySmall;
-    return Card(
-      key: Key('track$tr'),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(10, 8, 6, 8),
-        child: Row(
-          children: [
-            Container(
-              width: 10,
-              height: 10,
-              margin: const EdgeInsets.only(right: 6),
-              decoration: BoxDecoration(
-                color: Tokens.track(tr),
-                borderRadius: BorderRadius.circular(2),
-              ),
+    final track = parts.first.track;
+    final name = parts.first.trackName?.trim();
+    final keys = [for (final p in parts) p.key];
+    final allMuted = keys.every(s.partMuted);
+    final allSolo = keys.every(s.partSolo);
+    return Padding(
+      key: Key('trackHeader$track'),
+      padding: const EdgeInsets.fromLTRB(2, 4, 0, 6),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              'Track ${track + 1}'
+              '${name != null && name.isNotEmpty ? ' · $name' : ''}'
+              ' · ${parts.length} channels',
+              style: const TextStyle(fontWeight: FontWeight.w600),
+              overflow: TextOverflow.ellipsis,
             ),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    info.label,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  Text(
-                    '${info.noteCount} notes, '
-                    '${noteName(info.lowestNote)}–'
-                    '${noteName(info.highestNote)}, ch '
-                    '${info.channels.map((c) => c + 1).join(', ')}',
-                    style: small,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
-              ),
-            ),
-            toggle(
-              'Mute',
-              muted,
-              Key('trackMute$tr'),
-              () => onChanged(
-                s.copyWith(mutedTracks: toggled(s.mutedTracks, !muted)),
-              ),
-            ),
-            const SizedBox(width: 4),
-            toggle(
-              'Solo',
-              solo,
-              Key('trackSolo$tr'),
-              () => onChanged(
-                s.copyWith(soloTracks: toggled(s.soloTracks, !solo)),
-              ),
-            ),
-          ],
-        ),
+          ),
+          _toggle(
+            'Mute track',
+            allMuted,
+            Key('trackMute$track'),
+            () => onChanged(s.withPartsMuted(keys, !allMuted)),
+          ),
+          const SizedBox(width: 4),
+          _toggle(
+            'Solo track',
+            allSolo,
+            Key('trackSolo$track'),
+            () => onChanged(s.withPartsSolo(keys, !allSolo)),
+          ),
+        ],
       ),
     );
   }

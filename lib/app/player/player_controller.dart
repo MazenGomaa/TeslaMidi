@@ -297,6 +297,12 @@ class PlayerController extends ChangeNotifier implements OutputClient {
       _tracks ??= _song == null ? const [] : trackSummaries(_song!);
   List<TrackInfo>? _tracks;
 
+  /// Parts (track × channel) that have notes, for Song settings → Parts
+  /// (M16; computed once per song).
+  List<PartInfo> get parts =>
+      _parts ??= _song == null ? const [] : partSummaries(_song!);
+  List<PartInfo>? _parts;
+
   /// Who held each voice when, in playback seconds (note view).
   List<VoiceSegment> get segments => _pass?.segments ?? const [];
 
@@ -374,6 +380,10 @@ class PlayerController extends ChangeNotifier implements OutputClient {
       _song = result.$1;
       _channels = null;
       _tracks = null;
+      _parts = null;
+      // Mute / Solo per part (M16). The pass above used the same notes:
+      // the conversion keeps exactly the notes that played.
+      songSettings = songSettings.resolveParts(parts);
       _pass = result.$2;
       autoShift = result.$3;
       graph = result.$4;
@@ -448,7 +458,8 @@ class PlayerController extends ChangeNotifier implements OutputClient {
   Future<void> setSongSettings(SongSettings s) async {
     if (state == PlayerState.loading) return;
     final oldTempo = songSettings.tempo;
-    songSettings = s;
+    // E.g. "Reset this song's settings": back to per-part Mute / Solo.
+    songSettings = _song == null ? s : s.resolveParts(parts);
     // Keep the musical position when the tempo changes.
     position = position * oldTempo / s.tempo;
     await _saveSongSettings();

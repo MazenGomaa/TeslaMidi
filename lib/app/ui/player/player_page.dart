@@ -6,7 +6,7 @@ library;
 
 import 'package:flutter/material.dart' hide RepeatMode;
 
-import '../../../core/midi/channel_info.dart' show noteName;
+import '../../../core/midi/channel_info.dart' show noteName, partKey;
 import '../../../core/midi/midi_song.dart';
 import '../../../core/profile/song_settings.dart';
 import '../../output/volume_guard.dart';
@@ -14,6 +14,7 @@ import '../../player/player_controller.dart';
 import '../format.dart';
 import '../theme.dart';
 import '../widgets/tab_listenable_builder.dart';
+import 'note_colors.dart';
 import 'profile_chip.dart';
 import 'scope_display.dart';
 import 'song_settings_page.dart';
@@ -83,7 +84,7 @@ class PlayerPage extends StatelessWidget {
                                   player.songSettings.fit,
                                   player.autoShift,
                                 ),
-                                editsText(player.songSettings),
+                                editsText(player.songSettings, player.parts),
                               ].where((x) => x.isNotEmpty).join(' · ')
                             : '',
                         key: const Key('fitLine'),
@@ -121,7 +122,7 @@ class PlayerPage extends StatelessWidget {
                     onScrub: busy ? null : player.scrubTo,
                     onScrubEnd: busy ? null : player.endScrub,
                     music: player.effectiveProfile.music,
-                    colorByTrack: player.songSettings.colorByTrack,
+                    colors: NoteColors(player.parts),
                     onNoteLongPress: busy
                         ? null
                         : (n) => _noteSheet(context, player, n),
@@ -423,8 +424,8 @@ class _Meter extends StatelessWidget {
   }
 }
 
-/// Long-press on a note (user 2026-10-19): which track and channel it is
-/// from, with Mute / Solo for that track (drag still seeks).
+/// Long-press on a note (user 2026-10-19): which part (track and channel)
+/// it is from, with Mute / Solo for that part (M16; drag still seeks).
 Future<void> _noteSheet(
   BuildContext context,
   PlayerController player,
@@ -435,12 +436,11 @@ Future<void> _noteSheet(
     listenable: player,
     builder: (c, _) {
       final s = player.songSettings;
-      final info = player.tracks.where((t) => t.track == n.track).firstOrNull;
-      final trackName = info?.label ?? 'Track ${n.track + 1}';
-      final muted = s.mutedTracks.contains(n.track);
-      final solo = s.soloTracks.contains(n.track);
-      Set<int> toggled(Set<int> set, bool on) =>
-          on ? {...set, n.track} : ({...set}..remove(n.track));
+      final key = partKey(n.track, n.channel);
+      final info = player.parts.where((p) => p.key == key).firstOrNull;
+      final name = info?.label ?? 'Channel ${n.channel + 1}';
+      final muted = s.partMuted(key);
+      final solo = s.partSolo(key);
       Widget button(String label, bool on, Key key, SongSettings next) =>
           Expanded(
             child: OutlinedButton(
@@ -463,20 +463,14 @@ Future<void> _noteSheet(
             children: [
               Row(
                 children: [
-                  Container(
-                    width: 12,
-                    height: 12,
-                    decoration: BoxDecoration(
-                      color: s.colorByTrack
-                          ? Tokens.track(n.track)
-                          : Tokens.channel(n.channel),
-                      borderRadius: BorderRadius.circular(2),
-                    ),
+                  Swatch(
+                    color: NoteColors(player.parts).note(n.channel, n.track),
+                    size: 12,
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'Track ${n.track + 1} · $trackName · ch ${n.channel + 1}',
+                      '$name · Track ${n.track + 1} · ch ${n.channel + 1}',
                       key: const Key('noteSheetTitle'),
                       style: Theme.of(c).textTheme.titleMedium,
                       overflow: TextOverflow.ellipsis,
@@ -489,21 +483,30 @@ Future<void> _noteSheet(
                 '${noteName(n.note)} as written, ${formatTime(n.start / player.passTempo)}',
                 style: Theme.of(c).textTheme.bodySmall,
               ),
+              if (!muted && !s.partPlays(n.track, n.channel))
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    'Silent: another part is in Solo.',
+                    key: const Key('noteSheetSilent'),
+                    style: Theme.of(c).textTheme.bodySmall,
+                  ),
+                ),
               const SizedBox(height: 12),
               Row(
                 children: [
                   button(
-                    'Mute track',
+                    'Mute part',
                     muted,
-                    const Key('noteMuteTrack'),
-                    s.copyWith(mutedTracks: toggled(s.mutedTracks, !muted)),
+                    const Key('noteMutePart'),
+                    s.withPartsMuted([key], !muted),
                   ),
                   const SizedBox(width: 8),
                   button(
-                    'Solo track',
+                    'Solo part',
                     solo,
-                    const Key('noteSoloTrack'),
-                    s.copyWith(soloTracks: toggled(s.soloTracks, !solo)),
+                    const Key('noteSoloPart'),
+                    s.withPartsSolo([key], !solo),
                   ),
                 ],
               ),

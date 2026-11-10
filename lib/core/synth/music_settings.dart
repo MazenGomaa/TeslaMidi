@@ -68,6 +68,14 @@ class MusicSettings {
   /// Solo tracks. When not empty, only these play (track mutes ignored).
   final Set<int> soloTracks;
 
+  /// Muted parts (`partKey(track, channel)`; M16, user 2026-10-23). Song
+  /// settings mute and solo parts only; the channel and track sets stay for
+  /// live mode (channel 10 muted) and for settings not yet converted.
+  final Set<int> mutedParts;
+
+  /// Solo parts. When not empty, only these play (part mutes ignored).
+  final Set<int> soloParts;
+
   /// Playback speed, 0.5–2.0 (50–200 %). Changes timing, not pitch.
   final double tempo;
 
@@ -104,6 +112,8 @@ class MusicSettings {
     this.soloChannels = const {},
     this.mutedTracks = const {},
     this.soloTracks = const {},
+    this.mutedParts = const {},
+    this.soloParts = const {},
     this.tempo = 1.0,
     this.velocity = VelocityMode.ignore,
     this.leadChannel,
@@ -125,6 +135,8 @@ class MusicSettings {
     Set<int>? soloChannels,
     Set<int>? mutedTracks,
     Set<int>? soloTracks,
+    Set<int>? mutedParts,
+    Set<int>? soloParts,
     double? tempo,
     VelocityMode? velocity,
     Object? leadChannel = _keep,
@@ -141,6 +153,8 @@ class MusicSettings {
     soloChannels: soloChannels ?? this.soloChannels,
     mutedTracks: mutedTracks ?? this.mutedTracks,
     soloTracks: soloTracks ?? this.soloTracks,
+    mutedParts: mutedParts ?? this.mutedParts,
+    soloParts: soloParts ?? this.soloParts,
     tempo: tempo ?? this.tempo,
     velocity: velocity ?? this.velocity,
     leadChannel: identical(leadChannel, _keep)
@@ -166,9 +180,16 @@ class MusicSettings {
       ? !mutedTracks.contains(track)
       : soloTracks.contains(track);
 
-  /// Whether a note on [channel] from [track] plays: both must be audible.
+  /// Whether the part ([track], [channel]) plays: solo wins over mute.
+  bool partAudible(int channel, int track) {
+    final k = track * 16 + channel; // partKey (midi/channel_info.dart)
+    return soloParts.isEmpty ? !mutedParts.contains(k) : soloParts.contains(k);
+  }
+
+  /// Whether a note on [channel] from [track] plays: its channel, its track
+  /// and its part must all be audible.
   bool noteAudible(int channel, int track) =>
-      audible(channel) && trackAudible(track);
+      audible(channel) && trackAudible(track) && partAudible(channel, track);
 }
 
 const Object _keep = Object();

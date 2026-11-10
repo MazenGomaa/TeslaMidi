@@ -1,6 +1,7 @@
 /// Small text formats shared by the pages (review 2026-10-19 §5.6).
 library;
 
+import '../../core/midi/channel_info.dart';
 import '../../core/profile/song_settings.dart';
 
 /// Short fit state for the line next to the profile chip (user
@@ -20,15 +21,16 @@ String fitText(FitMode fit, int shift) {
   return 'Shift $sign$n st (new key)';
 }
 
-/// The other edits of this song, short: "Transpose +2 · Tempo 90 % · 2 ch
-/// edited · Loop A–B". Empty when nothing was changed.
-String editsText(SongSettings s) {
-  // Against the defaults (the drum channel is muted by default).
-  const d = SongSettings();
+/// The other edits of this song, short: "Transpose +2 · Tempo 90 % · 2 parts
+/// edited · 1 ch edited · Loop A–B". Empty when nothing was changed.
+String editsText(SongSettings s, List<PartInfo> parts) {
+  // Mute / Solo against the default (drum parts muted, M16).
+  final edited = [
+    for (final p in parts)
+      if (s.partSolo(p.key) || s.partMuted(p.key) != p.isDrums) p.key,
+  ];
+  // Lead, octave and level stay per channel.
   final channels = <int>{
-    ...s.muted.difference(d.muted),
-    ...d.muted.difference(s.muted),
-    ...s.solo,
     for (final e in s.octave.entries)
       if (e.value != 0) e.key,
     for (final e in s.level.entries)
@@ -39,9 +41,9 @@ String editsText(SongSettings s) {
     if (s.transpose != 0)
       'Transpose ${s.transpose > 0 ? '+' : '−'}${s.transpose.abs()}',
     if ((s.tempo - 1).abs() > 1e-9) 'Tempo ${(s.tempo * 100).round()} %',
+    if (edited.isNotEmpty)
+      '${edited.length} ${edited.length == 1 ? 'part' : 'parts'} edited',
     if (channels.isNotEmpty) '${channels.length} ch edited',
-    if (s.mutedTracks.isNotEmpty || s.soloTracks.isNotEmpty)
-      '${{...s.mutedTracks, ...s.soloTracks}.length} tracks edited',
     if (s.loopA != null && s.loopB != null) 'Loop A–B',
   ].join(' · ');
 }

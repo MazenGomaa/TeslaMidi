@@ -45,10 +45,14 @@ void main() {
     );
     final back = SongSettings.fromJson(s.toJson());
     expect(back.toJson(), s.toJson());
-    // Colour by track (2026-10-19): saved only when on; default channel.
-    const byTrack = SongSettings(colorByTrack: true);
-    expect(SongSettings.fromJson(byTrack.toJson()).colorByTrack, isTrue);
-    expect(SongSettings.fromJson(const {}).colorByTrack, isFalse);
+    // Parts (M16): round trip; an old "colorBy" key is ignored.
+    const parts = SongSettings(mutedParts: {25, 41}, soloParts: {16});
+    final partsBack = SongSettings.fromJson(parts.toJson());
+    expect(partsBack.mutedParts, {25, 41});
+    expect(partsBack.soloParts, {16});
+    expect(partsBack.usesParts, isTrue);
+    expect(SongSettings.fromJson(const {'colorBy': 'track'}).usesParts, false);
+    expect(SongSettings.fromJson(const {}).mutedParts, isNull);
     final bad = SongSettings.fromJson({
       'transpose': 99,
       'tempo': 9,

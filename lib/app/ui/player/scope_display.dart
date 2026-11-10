@@ -16,6 +16,7 @@ import '../../../core/song_render.dart';
 import '../../../core/synth/burst_generator.dart';
 import '../../../core/synth/music_settings.dart';
 import '../theme.dart';
+import 'note_colors.dart';
 
 class ScopeDisplay extends StatefulWidget {
   final MidiSong? song;
@@ -46,8 +47,8 @@ class ScopeDisplay extends StatefulWidget {
   /// True while the user drags (shows the time at the play-head).
   final bool scrubbing;
 
-  /// Colour notes by file track instead of by channel.
-  final bool colorByTrack;
+  /// Note colours, one per part (default: by channel).
+  final NoteColors? colors;
 
   /// Long-press on a note (user 2026-10-19): the note under the finger.
   final ValueChanged<NoteSpan>? onNoteLongPress;
@@ -66,7 +67,7 @@ class ScopeDisplay extends StatefulWidget {
     this.onScrub,
     this.onScrubEnd,
     this.scrubbing = false,
-    this.colorByTrack = false,
+    this.colors,
     this.onNoteLongPress,
   });
 
@@ -231,7 +232,7 @@ class _ScopeDisplayState extends State<ScopeDisplay>
                 key: const Key('scope'),
                 painter: _RollPainter(
                   data: _data!,
-                  colorByTrack: widget.colorByTrack,
+                  colors: widget.colors ?? NoteColors(const []),
                   tempo: widget.tempo,
                   segments: widget.segments,
                   graph: widget.graph,
@@ -411,7 +412,7 @@ int _playedNote(VoiceSegment s) =>
 
 class _RollPainter extends CustomPainter {
   final _RollData data;
-  final bool colorByTrack;
+  final NoteColors colors;
   final double tempo;
   final List<VoiceSegment> segments;
   final BpsGraph? graph;
@@ -420,7 +421,7 @@ class _RollPainter extends CustomPainter {
 
   _RollPainter({
     required this.data,
-    required this.colorByTrack,
+    required this.colors,
     required this.tempo,
     required this.segments,
     required this.graph,
@@ -488,9 +489,7 @@ class _RollPainter extends CustomPainter {
         final a = n.start / tempo, b = n.end / tempo;
         if (b < t0) continue;
         if (a > tEnd) break;
-        final col = colorByTrack
-            ? Tokens.track(n.track)
-            : Tokens.channel(n.channel);
+        final col = colors.note(n.channel, n.track);
         fill.color = data.audible[i]
             ? Tokens.faded(col)
             : col.withValues(alpha: 0.12);
@@ -517,9 +516,7 @@ class _RollPainter extends CustomPainter {
         final seg = segments[i];
         if (seg.end < t0) continue;
         if (seg.start > tEnd) break;
-        fill.color = colorByTrack
-            ? Tokens.track(seg.track)
-            : Tokens.channel(seg.channel);
+        fill.color = colors.note(seg.channel, seg.track);
         canvas.drawRect(
           Rect.fromLTWH(
             x(seg.start),
@@ -581,7 +578,7 @@ class _RollPainter extends CustomPainter {
   @override
   bool shouldRepaint(_RollPainter old) =>
       !identical(old.data, data) ||
-      old.colorByTrack != colorByTrack ||
+      old.colors != colors ||
       old.position != position ||
       old.segments != segments ||
       old.graph != graph ||
