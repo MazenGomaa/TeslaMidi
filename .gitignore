@@ -54,3 +54,11 @@ app.*.map.json
 key.properties
 *.apk
 *.aab
+
+# Private, kept on the owner's PC only: agent instructions, session notes, device logs
+CLAUDE.md
+.claude/
+docs/STATUS.md
+docs/history.md
+docs/agent-environment.md
+docs/review-*.md

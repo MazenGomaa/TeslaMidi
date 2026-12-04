@@ -67,9 +67,17 @@ Without that file the release build is signed with the debug key, and Gradle pri
 | `android/` | Android host: AudioTrack output, MIDI, foreground service. |
 | `test/` | Unit, golden and architecture tests (for example, that the core never imports Flutter). |
 | `tool/` | Library build scripts, device test helpers, icon, permission check. |
-| `docs/` | Design and specs: start with `hardware.md`, `signal-design.md`, `safety-engine.md`, `architecture.md`, `testing.md`. Status and decisions: `STATUS.md`. |
+| `docs/` | Design and specs: start with `hardware.md`, `signal-design.md`, `safety-engine.md`, `architecture.md`, `testing.md`. |
 
-`CLAUDE.md` holds the rules the project was built by (never sum waveforms, everything goes through the safety engine, pulses are dropped and never delayed, and others). They are a good guide if you change the audio path.
+Rules the project was built by, worth keeping if you change the audio path:
+
+1. Never sum waveforms. Every note produces burst *times*; all notes merge into one pulse stream, then the safety engine, then one pulse shape per accepted burst.
+2. Every sample the app outputs goes through the safety engine (player, live and generator), with no way around it.
+3. The safety engine drops pulses, it never delays them.
+4. Silence is exact digital zero; output is mono.
+5. The app starts disarmed and stops on audio-focus loss, output-device change and "audio becoming noisy".
+6. No `INTERNET` permission in the release build.
+7. The synth core (`lib/core/`) is pure Dart with no Flutter imports.
 
 ## Contributing
 
