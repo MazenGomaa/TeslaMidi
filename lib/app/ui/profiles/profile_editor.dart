@@ -261,27 +261,32 @@ class _ProfileEditorState extends State<ProfileEditor> {
           const SizedBox(height: 20),
           Text('Music', style: textTheme.titleMedium),
           const SizedBox(height: 8),
-          Row(
-            children: [
-              const Expanded(child: Text('Voices')),
-              SegmentedButton<int>(
-                key: const Key('voices'),
-                segments: [
-                  // 1–4 or All; an imported 5–15 shows as its own choice.
-                  for (final v in {1, 2, 3, 4, voices, MusicSettings.allVoices})
-                    ButtonSegment(
-                      value: v,
-                      label: Text(v == MusicSettings.allVoices ? 'All' : '$v'),
-                    ),
-                ],
-                selected: {voices},
-                onSelectionChanged: (v) => setState(() => voices = v.single),
-              ),
-            ],
+          // Label above the buttons: beside them it wrapped to "Voice / s"
+          // on a 1080 px phone (test phone, device test 2026-12-04).
+          const Text('Voices'),
+          const SizedBox(height: 6),
+          SizedBox(
+            width: double.infinity,
+            child: SegmentedButton<int>(
+              key: const Key('voices'),
+              segments: [
+                // 1–4 or All; an imported 5–15 shows as its own choice.
+                for (final v in {1, 2, 3, 4, voices, MusicSettings.allVoices})
+                  ButtonSegment(
+                    value: v,
+                    label: Text(v == MusicSettings.allVoices ? 'All' : '$v'),
+                  ),
+              ],
+              selected: {voices},
+              onSelectionChanged: (v) => setState(() => voices = v.single),
+            ),
           ),
           const SizedBox(height: 12),
           DropdownButtonFormField<VoicePriority>(
             initialValue: priority,
+            // A long choice ("Arpeggio (cycle through them)") fits the field
+            // instead of overflowing it on a narrow phone or large font.
+            isExpanded: true,
             decoration: const InputDecoration(
               labelText: 'When more notes than voices',
             ),

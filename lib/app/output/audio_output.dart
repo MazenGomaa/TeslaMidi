@@ -22,7 +22,8 @@ abstract class AudioOutput {
   Future<int> nativeSampleRate();
   Future<void> setArmed(bool armed);
 
-  /// [lowLatency]: smallest buffer (live mode) instead of ≈ 0.25 s.
+  /// [lowLatency]: low-latency path, ≈ 50 ms filled (live mode, generator)
+  /// instead of ≈ 0.25 s.
   Future<StartResult> start(int sampleRate, {bool lowLatency = false});
 
   /// Writes interleaved stereo frames. Completes when written (the native

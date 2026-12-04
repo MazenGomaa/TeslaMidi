@@ -46,7 +46,7 @@ WAV export uses the same two passes, written to a file.
 
 ## 4. Audio output
 - **Files:** the rendered PCM goes to our own Kotlin `AudioTrack` stream (`PcmOutput.kt`, ≈ 0.25 s buffer) in ≈ 0.1 s chunks with back-pressure; the plan for each Play is built in an isolate.
-- **Live:** the same Kotlin `AudioTrack` with a ≈ 20 ms buffer and `PERFORMANCE_MODE_LOW_LATENCY` (`start(rate, lowLatency: true)`); the Dart side renders 10 ms chunks on the main isolate (rendering a chunk is cheap) and writes them with back-pressure. A separate isolate was not needed for the tests; if the device test shows dropouts while live, move rendering to an isolate. Bluetooth latency dominates anyway; latency is measured in the live device test and recorded (UNVERIFIED until then).
+- **Live:** the same Kotlin `AudioTrack` with `PERFORMANCE_MODE_LOW_LATENCY` (`start(rate, lowLatency: true)`), its fill level limited to ≈ 50 ms with `setBufferSizeInFrames` (the capacity is at least `getMinBufferSize`, 171 ms on a test phone, and the writer fills whatever it may; 2026-12-04). The Dart side renders 10 ms chunks on the main isolate (rendering a chunk is cheap) and writes them with back-pressure, so the fill level is the app's latency. On the test phone, 20–30 ms fill gave short underruns while touching keys (the main isolate is busy); 50 ms none. Rendering in an isolate would allow a smaller fill. Bluetooth latency dominates anyway; key-to-sound over Bluetooth and wired is still to be measured (UNVERIFIED).
 - Output mono duplicated to both channels, at the device's native rate (`signal-design.md` §4).
 - Audio focus, noisy intent and device-change handling live in one place on the Android side and drive the arm/stop state (`safety-engine.md` §4).
 

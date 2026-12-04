@@ -356,6 +356,33 @@ void main() {
     expect(saved?.music.polyphony, MusicSettings.allVoices);
   });
 
+  testWidgets('profile editor: the Voices label stays on one line on a '
+      '1080 px phone (it wrapped to "Voice / s" on a test phone)', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.625; // test phone
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ProfileEditor(
+          // An imported 6 voices adds a sixth button: the widest case.
+          initial: builtInProfiles.first.copyWith(
+            music: builtInProfiles.first.music.copyWith(polyphony: 6),
+          ),
+          onSave: (_) async => null,
+        ),
+      ),
+    );
+    final style = DefaultTextStyle.of(tester.element(find.text('Voices')));
+    expect(
+      tester.getSize(find.text('Voices')).height,
+      lessThan(2 * (style.style.fontSize ?? 14)),
+    );
+    // No overflow either (the "When more notes than voices" choice did).
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('profile editor: a pulse width outside its range blocks Save '
       '(it was clamped silently)', (tester) async {
     Profile? saved;

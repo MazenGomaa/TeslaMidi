@@ -55,8 +55,8 @@ class PcmOutput(private val context: Context) {
 
     /**
      * Opens a stream at [sampleRate]. Returns false when not armed.
-     * [lowLatency] (live mode): the smallest buffer the device allows and the
-     * low-latency path, instead of ≈ 0.25 s.
+     * [lowLatency] (live mode): the low-latency path and ≈ 50 ms filled,
+     * instead of ≈ 0.25 s.
      */
     fun start(sampleRate: Int, lowLatency: Boolean = false): Boolean {
         synchronized(lock) {
@@ -70,8 +70,8 @@ class PcmOutput(private val context: Context) {
                 AudioFormat.ENCODING_PCM_FLOAT,
             )
             // About 0.25 s of buffer for files (enough against jitter; Stop
-            // flushes it anyway); ≈ 20 ms for live playing.
-            val wanted = if (lowLatency) sampleRate / 50 * 2 * 4 else sampleRate / 4 * 2 * 4
+            // flushes it anyway); ≈ 50 ms for live playing (see below).
+            val wanted = if (lowLatency) sampleRate / 20 * 2 * 4 else sampleRate / 4 * 2 * 4
             val t = AudioTrack.Builder()
                 .setAudioAttributes(
                     AudioAttributes.Builder()
@@ -93,6 +93,17 @@ class PcmOutput(private val context: Context) {
                 )
                 .setBufferSizeInBytes(maxOf(minBytes, wanted))
                 .build()
+            if (lowLatency) {
+                // The capacity is at least getMinBufferSize, which some phones
+                // report as far more than asked (test phone: 8208 frames =
+                // 171 ms, on the fast mixer all the same). The writer fills
+                // the track as far as it may, so live played 171 ms behind
+                // (device test 2026-12-04). Limit the fill level to 50 ms:
+                // 20 and 30 ms gave short underruns on the test phone (live renders
+                // on the UI isolate), 50 ms gave none in 70 s. An underrun
+                // plays digital zero; it never moves pulses closer together.
+                t.bufferSizeInFrames = sampleRate / 20
+            }
             t.play()
             track = t
             rate = sampleRate
